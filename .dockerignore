@@ -1,0 +1,18 @@
+# Keep the build context (and the image's /opt/DCEPrep) to the pipeline itself
+.git
+.github
+.claude
+.venv
+**/__pycache__
+site
+docs
+*.png
+
+# Secrets and large local files are mounted at run time (see run_docker.sh), never baked in
+docker/files/license.txt
+docker/files/*.h5
+*.lic
+
+# Machine-specific launchers
+run_*.sh
+!run_docker.sh

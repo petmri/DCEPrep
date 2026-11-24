@@ -5,13 +5,10 @@ lmfit
 matplotlib
 nibabel
 nilearn
+numba
 numpy
 pandas
 Pillow
-pydicom
-PySimpleGUI
 reportlab
-scikit_learn
 scipy
-openpyxl
 xlsxwriter

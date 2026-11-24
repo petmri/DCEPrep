@@ -35,18 +35,13 @@ git clone https://github.com/petmri/DCEPrep.git
 
 The easiest way to get started is with the included `run_docker.sh` script, which will automatically pull the Docker image and launch a container.
 
-> **Important:** Make sure the following are shared (mounted) with the Docker container:
-> - MATLAB license file
-> - FreeSurfer license file
-> - Your data directory
-> - Script preference folder (`docker/files/`)
-> - `/etc/`
->
-> Edit line 24 of `run_docker.sh` to set your data directory before running.
+`run_docker.sh` mounts your data directory at `/data`, plus the MATLAB licence, the FreeSurfer licence (`$FREESURFER_HOME/license.txt`), the AutoAIF weights (`docker/files/model_weight_huber1.h5`, if present), `docker/files/script_preferences.txt`, and `/etc/passwd` and `/etc/group` so the container runs as you.
 
 ```bash
-./run_docker.sh
+./run_docker.sh /path/to/bids_data
 ```
+
+Inside the container DCEPrep is in `/opt/DCEPrep` (the starting directory), so e.g. `./preprocess_all.sh -d /data/sourcedata/raw -b -Z -A A`. See [Using Docker](https://petmri.github.io/DCEPrep/how-to/docker-usage/) for details.
 
 To pull the image manually:
 
@@ -133,7 +128,7 @@ All data is assumed to be [BIDS](https://bids-specification.readthedocs.io/) com
 | `-p` | Use Python for ROCKETSHIP calls. |
 | `-Z` | Enable z-slice normalization. |
 
-FSL `fast` is run through the `FAST_CMD` environment variable (default `fast`). To use the GPU build of FAST from `FSL/fast4`, set e.g. `FAST_CMD="fast_gpu --gpu --gpuraster"` (output byte-identical to FSL `fast`) or `FAST_CMD="fast_gpu --gpu"` (faster, very slightly different). The command used is recorded at the top of each worker log.
+FSL `fast` is run through the `FAST_CMD` environment variable (default `fast`; the Docker image sets `fast_gpu --gpu --gpuraster`). To use the GPU build of FAST from `FSL/fast4`, set e.g. `FAST_CMD="fast_gpu --gpu --gpuraster"` (output byte-identical to FSL `fast`) or `FAST_CMD="fast_gpu --gpu"` (faster, very slightly different). The command used is recorded at the top of each worker log.
 
 The DCE worker writes its large 4D intermediates uncompressed to a local scratch directory (`$DCEPREP_SCRATCH`, default `$TMPDIR` or `/tmp`), about 2 GB per session at most, and gzips only the files it keeps into the session's `dce/` folder, using several threads (`scripts/pgzip.py`; the files are standard multi-member gzip). Point `DCEPREP_SCRATCH` at a local disk with enough free space.
 

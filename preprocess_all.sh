@@ -14,7 +14,8 @@ AIF_SUFFIX="label-AIF_mask"
 AIF_TRAINING_SUFFIX="label-AIF_desc-training_mask"
 SKIP_IF_SUCCESS=0
 SCRIPT_LOOP_DIRS=sub-*/ses-*
-AUTOAIF_WEIGHT_PATH="docker/files/model_weight_huber1.h5"
+# Default (docker/files/model_weight_huber1.h5 in this repo) is set once SCRIPT_PATH is known
+AUTOAIF_WEIGHT_PATH="${AUTOAIF_WEIGHT_PATH:-}"
 AUTOAIF_MODEL="best"
 HD_BET_COMMAND="${HD_BET_COMMAND:-hd-bet}"
 AUTO_AIF_PYTHON="${AUTO_AIF_PYTHON:-python3}"
@@ -235,6 +236,8 @@ if ! wait "$hd_bet_check_pid"; then
 fi
 
 if [ $USE_AUTO_AIF -eq 1 ]; then
+	# Absolute, since the workers run from each session directory
+	AUTOAIF_WEIGHT_PATH=$(realpath -m "${AUTOAIF_WEIGHT_PATH:-$SCRIPT_PATH/docker/files/model_weight_huber1.h5}")
 	resolve_tool_path AUTO_AIF_PATH "${AUTO_AIF_PATH:-}" "main_vif.py" "/opt/vascular_function"
 	if [ -z "$AUTO_AIF_PATH" ]; then
 		echo "ERROR: Unable to locate AutoAIF. Set AUTO_AIF_PATH to the directory containing main_vif.py." >&2

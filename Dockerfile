@@ -51,6 +51,7 @@ RUN apt-get update && \
                     netbase \
                     pkg-config \
                     python3-pip \
+                    python3-venv \
                     unzip \
                     xvfb \
                     language-pack-en \
@@ -126,11 +127,10 @@ ENV FSLDIR="/opt/fsl" \
     FSLGECUDAQ="cuda.q" \
     LD_LIBRARY_PATH="/opt/fsl/lib:$LD_LIBRARY_PATH"
 
-RUN apt-get update -qq \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* \
-    && echo "Downloading FSL ..." \
-    && curl -Ls https://fsl.fmrib.ox.ac.uk/fsldownloads/fslconda/releases/getfsl.sh | sh -s \
+# Pinned: fast_gpu below is built against this FSL version's libraries
+ARG FSL_VERSION=6.0.7.21
+RUN echo "Downloading FSL ${FSL_VERSION} ..." \
+    && curl -Ls https://fsl.fmrib.ox.ac.uk/fsldownloads/fslconda/releases/getfsl.sh | sh -s -- "$FSLDIR" -V "$FSL_VERSION" \
     && rm -rf /opt/fsl/data/atlases \
         /opt/fsl/data/first \
         /opt/fsl/data/mist \
@@ -150,8 +150,18 @@ RUN apt-get update -qq \
         /opt/fsl/tcl \
         /opt/fsl/bin/FSLeyes
 
-# Installing ANTs 2.3.3 (NeuroDocker build)
-# Note: the URL says 2.3.4 but it is actually 2.3.3
+# GPU build of FSL FAST (petmri/fsl-fast4-gpu). With --gpu --gpuraster its output is identical
+# to fast; without a usable GPU it warns and runs on the CPU. Override with -e FAST_CMD=fast.
+# FSL's licence requires the source to travel with the binary, so fast4-src.tar.gz is kept.
+ARG FAST_GPU_VERSION=v0.1.0
+RUN curl -sSL "https://github.com/petmri/fsl-fast4-gpu/releases/download/${FAST_GPU_VERSION}/fast_gpu-${FAST_GPU_VERSION}-linux-x86_64.tar.gz" \
+        | tar -xz -C /opt \
+    && mv /opt/fast_gpu-${FAST_GPU_VERSION}-linux-x86_64 /opt/fast_gpu \
+    && mv /opt/fast_gpu/fast_gpu "$FSLDIR/bin/fast_gpu" \
+    && ! ldd "$FSLDIR/bin/fast_gpu" | grep "not found"
+ENV FAST_CMD="fast_gpu --gpu --gpuraster"
+
+# ANTs 2.6.2
 ENV ANTSPATH="/opt/ants/bin"
 ENV PATH="${ANTSPATH}:$PATH"
 WORKDIR /opt/ants
@@ -162,18 +172,9 @@ RUN curl -sSL "https://github.com/ANTsX/ANTs/releases/download/v2.6.2/ants-2.6.2
     && rm ants.zip
 
 WORKDIR /
-# GPUFIT
-RUN curl -sSLO "https://github.com/ironictoo/Gpufit/releases/download/1.3/Gpufit_1.3.0_linux.zip" \
-    && unzip -d /opt/Gpufit Gpufit*.zip && rm /Gpufit*.zip && mv /opt/Gpufit/Gpufit_1.2.0/* /opt/Gpufit/
-    # && rmdir /opt/Gpufit/Gpufit_1.3.0_linux
-ENV LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/Gpufit/matlab64/matlab
-ENV GPUFIT_PATH="/opt/Gpufit/matlab64"
-
-# HD-BET
-RUN curl -sSLO "https://github.com/MIC-DKFZ/HD-BET/archive/refs/heads/master.zip" \
-    && unzip -d /opt/HD-BET *master.zip && mv /opt/HD-BET/HD-BET-master/* /opt/HD-BET && rm -rf /opt/HD-BET/HD-BET-master && cd /opt/HD-BET && pip install --no-cache-dir -e . \
-    && sed -i 's/~/\//' /opt/HD-BET/HD_BET/paths.py \
-    && mkdir -p /hd-bet_params/release_2.0.0 \
+# HD-BET weights (the package is installed with the other Python deps below). HD-BET looks
+# for them under ~/hd-bet_params, which is patched to / below so any --user can find them.
+RUN mkdir -p /hd-bet_params/release_2.0.0 \
     && chmod -R 777 /hd-bet_params/release_2.0.0 \
     && cd /hd-bet_params/release_2.0.0 \
     && curl -sSLo /hd-bet_params/release_v1.5.0.zip "https://zenodo.org/records/14445620/files/release_v1.5.0.zip?download=1" \
@@ -181,15 +182,27 @@ RUN curl -sSLO "https://github.com/MIC-DKFZ/HD-BET/archive/refs/heads/master.zip
     && rm /hd-bet_params/release_v1.5.0.zip && chmod -R 777 /hd-bet_params/release_2.0.0
 
 # AUTO AIF
-RUN git clone --depth 1 https://github.com/petmri/vascular_function.git /opt/vascular_function \
-    && cd /opt/vascular_function \
-    && grep -vE '^(cupy|tensorrt_cu12)' requirements.txt > filtered-requirements.txt \
-    && pip install --no-cache-dir -r filtered-requirements.txt \
-    && rm filtered-requirements.txt
+# Its requirements join the single pip resolve below. cupy and TensorRT are left out (not
+# needed for inference; the old filter missed the plain "tensorrt" line).
+ARG AUTO_AIF_REF=main
+RUN git clone --depth 1 --branch "$AUTO_AIF_REF" https://github.com/petmri/vascular_function.git /opt/vascular_function \
+    && grep -viE '^(cupy|tensorrt)' /opt/vascular_function/requirements.txt > /opt/vascular_function/docker-requirements.txt
 
-# ROCKETSHIP
-RUN curl -sSLO "https://github.com/petmri/ROCKETSHIP/archive/refs/heads/dev.zip" \
-    && unzip -d /opt/ROCKETSHIP *dev.zip && rm /dev.zip
+# ROCKETSHIP. install.py builds the .venv used by -p (Python ROCKETSHIP) and copies the Gpufit
+# MATLAB MEX files into external_programs. Gpufit's CUDA runtime is static, so the CUDA 13.2 build
+# needs only a driver with CUDA 13 support at run time. It runs before MATLAB is installed (and
+# with a dummy --matlab-cmd) so it skips the MATLAB probe, which would need a licence.
+ARG ROCKETSHIP_REF=dev
+ARG GPUFIT_RELEASE=v1.5.1
+ENV ROCKETSHIP_PATH="/opt/ROCKETSHIP/ROCKETSHIP-dev"
+ENV GPUFIT_PATH="$ROCKETSHIP_PATH/external_programs" \
+    GPUFIT_M_PATH="$ROCKETSHIP_PATH/external_programs"
+RUN git clone --depth 1 --branch "$ROCKETSHIP_REF" https://github.com/petmri/ROCKETSHIP.git "$ROCKETSHIP_PATH" \
+    && cd "$ROCKETSHIP_PATH" \
+    && python3 install.py --no-gui --release-tag "$GPUFIT_RELEASE" --asset-id linux-x64-cuda13.2 \
+        --matlab-cmd /nonexistent/matlab \
+    && test -f "$GPUFIT_PATH/GpufitConstrainedMex.mexa64" \
+    && rm -rf /root/.cache/pip
 
 # MATLAB
 # Install patched glibc - See https://github.com/mathworks/build-glibc-bz-19329-patch
@@ -245,9 +258,23 @@ RUN adduser --shell /bin/bash --disabled-password --gecos "" matlab \
     && echo "matlab ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/matlab \
     && chmod 0440 /etc/sudoers.d/matlab
 
-# REST OF THIS
-COPY . .
-ENV MPLCONFIGDIR="/matplotlib"
+# Python packages for DCEPrep, HD-BET and AutoAIF, resolved together so that none of them
+# upgrades a package out from under another. numba-cuda gives iNESMA_GPU.py's numba.cuda
+# CUDA 13 support (numba's built-in CUDA target stops at CUDA 12).
+ARG HD_BET_VERSION=2.0.1
+COPY requirements.txt /opt/DCEPrep/requirements.txt
+RUN python3 -m pip install --no-cache-dir \
+        -r /opt/DCEPrep/requirements.txt \
+        -r /opt/vascular_function/docker-requirements.txt \
+        "hd-bet==${HD_BET_VERSION}" \
+        "numba-cuda[cu13]" \
+    && hd_bet_paths=$(python3 -c "import importlib.util as u; print(u.find_spec('HD_BET.paths').origin)") \
+    && sed -i "s|os.path.expanduser('~')|'/'|" "$hd_bet_paths" \
+    && python3 -c "from HD_BET.paths import folder_with_parameter_files as f; assert f == '/hd-bet_params/release_2.0.0', f"
 
-RUN python3 -m pip install --no-cache-dir -r requirements.txt && python3 -m pip cache purge && \
-    rm -f *.zip
+# Writable by whatever --user the container runs as
+ENV MPLCONFIGDIR="/tmp/matplotlib" \
+    NUMBA_CACHE_DIR="/tmp/numba_cache"
+
+WORKDIR /opt/DCEPrep
+COPY . .
