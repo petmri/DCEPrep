@@ -99,7 +99,7 @@ Each NIfTI file should have a matching `.json` sidecar containing acquisition pa
 
 When processing data from multiple scanners or sites:
 
-- **Scanner variability:** Different scanners produce different signal intensity profiles. DCEPrep's z-axis normalization (`-Z` flag) and bias field correction (`-b`, `-B` flags) are designed to reduce this inter-scanner variability by normalizing each z-slice to a consistent intensity distribution.
+- **Scanner variability:** Different scanners produce different signal intensity profiles. DCEPrep's z-axis normalization (`-Z` flag) and bias field correction (`-b`, `-B` flags) reduce this variability in the VFAs used for T1 mapping by normalizing each z-slice to a consistent intensity distribution. The DCE series needs neither: ROCKETSHIP works from each voxel's signal relative to its own baseline.
 - **Contrast agent:** ROCKETSHIP auto-selects relaxivity based on `AcquisitionDateTime` (MultiHance before Oct 2017, Dotarem after). Override with `force_use_default_relaxivity = 1` in `script_preferences.txt` if your site uses a different agent.
 - **Series descriptions:** Each site may use different DICOM `SeriesDescription` values. Edit the `config.json` mapping to match your site's naming conventions before running `sort_dicom.py`.
 - **Flip angle sets:** Different sites may acquire different VFA flip angle sets. DCEPrep handles any number of flip angles automatically.

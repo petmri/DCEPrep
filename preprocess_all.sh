@@ -105,7 +105,7 @@ while getopts ":d:bBa:A:DZfhcC:j:mM:sS:tl:w:p" options; do
 			echo "The output is the DCE input, which are the corrected dynamic images, brain mask, T1 maps."
 			echo "-a: specify AIF suffix (default is 'label-AIF_mask'). .nii.gz will be appended to the suffix."
 			echo "-A: enable AutoAIF with argument A (All automatic), M (Manual if available), or T (Manual + Training if available)"
-			echo "-b: enable first round of bias field corrections"
+			echo "-b: enable first round of bias field corrections (VFA only; DCE bias correction cancels in ROCKETSHIP and was removed)"
 			echo "-B: enable second round of bias field corrections, post-Z-norm if enabled"
 			echo "-c: clean case's derivative folder prior to processing, ensures \"fresh\" runs but cannot use skips"
 			echo "-C [name]: enable comparison mode, which will output all files to the specified directory within each timepoint"
@@ -120,7 +120,7 @@ while getopts ":d:bBa:A:DZfhcC:j:mM:sS:tl:w:p" options; do
 			echo "-w [path]: specify the path to the AutoAIF weights file"
 			echo "-M [model]: specify the AutoAIF model name (default is 'best')"
 			echo "-p: Use Python for ROCKETSHIP calls"
-			echo "-Z: enable Z-slice normalization"
+			echo "-Z: enable VFA Z-slice normalization (DCE Z-normalization cancels in ROCKETSHIP and was removed)"
 			exit 0
 			;;
 		l)

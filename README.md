@@ -114,8 +114,8 @@ All data is assumed to be [BIDS](https://bids-specification.readthedocs.io/) com
 | `-d [rawdata_path]` | **Required.** Path to your BIDS raw data (NIFTIs) folder. |
 | `-a [suffix]` | AIF suffix (default: `label-AIF_mask`). `.nii.gz` is appended automatically. |
 | `-A [mode]` | Enable AutoAIF: `A` (fully automatic), `M` (manual if available), or `T` (manual + training if available). Requires the [vascular_function repo and weights](https://github.com/petmri/vascular_function). |
-| `-b` | Enable first round of bias field correction. |
-| `-B` | Enable second round of bias field correction (post-Z-norm, if enabled). |
+| `-b` | Enable first round of VFA bias field correction. |
+| `-B` | Enable second round of VFA bias field correction (post-Z-norm, if enabled). |
 | `-c` | Clean the case's derivative folder before processing. Ensures fresh runs but disables skips. |
 | `-C [name]` | Enable comparison mode. Outputs all files to a named directory within each timepoint. Useful for comparing runs (e.g., no corrections vs. corrections). |
 | `-D` | Deterministic mode: repeat runs on the same data give identical output (seeded, single-threaded ANTs; deterministic HD-BET and AutoAIF GPU settings). |
@@ -127,7 +127,7 @@ All data is assumed to be [BIDS](https://bids-specification.readthedocs.io/) com
 | `-w [path]` | Path to AutoAIF weights file. |
 | `-M [model]` | AutoAIF model name. |
 | `-p` | Use Python for ROCKETSHIP calls. |
-| `-Z` | Enable z-slice normalization. |
+| `-Z` | Enable VFA z-slice normalization. |
 
 FSL `fast` is run through the `FAST_CMD` environment variable (default `fast`; the Docker image sets `fast_gpu --gpu --gpuraster`). To use the GPU build of FAST from `FSL/fast4`, set e.g. `FAST_CMD="fast_gpu --gpu --gpuraster"` (output byte-identical to FSL `fast`) or `FAST_CMD="fast_gpu --gpu"` (faster, very slightly different). The command used is recorded at the top of each worker log.
 
@@ -189,14 +189,7 @@ The preprocessing workers overlap independent stages. The list below describes d
 9. **Second VFA Bias Field Correction** — FSL `fast`
 10. **T1 Map Generation** — ROCKETSHIP
 11. **AIF Drawing via Neural Network** — runs in parallel where enabled; its mask is combined with the DCE-space brain mask.
-12. **DCE AIF masking** — create the AIF-included DCE volume once the brain and AIF masks are ready.
-13. <details>
-    <summary><b>DCE Bias Field Correction</b> — begins once the AIF-included DCE is available and averages bias fields from the 1st + 8 evenly spaced temporal samples via FSL <code>fast</code></summary>
-    <code>
-    fast -t 1 -n 3 -H 0.1 -I 4 -l 20.0 -b --nopve -o rep_$((rep_interval*i-1)).nii
-    </code>
-    </details>
-14. **AIF T1 Map and DCE Z-axis Normalization** — create the AIF T1 map after T1 mapping completes, then run double-Gaussian DCE normalization (`DCE_norm.py`) using the WM-masked DCE output.
+12. **AIF T1 Map and DCE masking** — once T1 mapping completes, create the AIF T1 map and mask the DCE series to the brain + AIF (`desc-bfcz_DCE`, the name ROCKETSHIP reads). The DCE series is not bias corrected or Z-normalized: ROCKETSHIP converts each voxel's signal to R1 from its ratio to the voxel's own baseline, so any per-voxel scale that is the same at every time point cancels; DCE bias-field correction and Z-slice normalization were removed for that reason (Ktrans and vp were unchanged to float rounding).
 
 ---
 

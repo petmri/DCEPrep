@@ -195,7 +195,6 @@ if [ $T1MAP_PROVIDED -eq 1 ]; then
 	fi
 	antsApplyTransforms -i anat/${PREFIX}_label-WM_mask.nii.gz -r "$DCE_REF_VOL" -t "$structural_to_DCEref" -o anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz
 	fslmaths anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz -thr 0.9 -bin anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz
-	mark_worker_ready "vfa_t1.wm_vfa"
 
 	if [ ! -f "anat/${PREFIX}_from-T1map_to-DCEref.mat" ]; then
 		set_worker_step "vfa_t1" "scanner T1 map registration"
@@ -321,7 +320,6 @@ fi
 			fslmaths anat/${PREFIX}_${vfa}_${REF_SPACE}_label-brain_VFA.nii.gz -mas anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz anat/${PREFIX}_${vfa}_${REF_SPACE}_label-WM_VFA.nii.gz
 		done
 	fi
-	mark_worker_ready "vfa_t1.wm_vfa"
 
 	if [ $EN_Z_NORM -eq 1 ]; then
 		set_worker_step "vfa_t1" "VFA Z-normalization"

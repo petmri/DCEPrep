@@ -17,7 +17,7 @@ Full reference for `preprocess_all.sh`.
 | `-d` | `rawdata_path` | **Yes** | Path to BIDS raw data folder. |
 | `-a` | `suffix` | No | AIF mask file suffix (default: `desc-AIF_mask`). `.nii.gz` is appended automatically. |
 | `-A` | `mode` | No | Enable AutoAIF. Mode: `A` = fully automatic, `M` = manual if available else auto, `T` = manual + training data generation. Requires the [AutoAIF repo](https://github.com/petmri/AutoAIF). |
-| `-b` | — | No | Enable **first round** of bias field correction on VFA and DCE images. |
+| `-b` | — | No | Enable **first round** of bias field correction on VFA images. (The DCE series is not bias corrected: a time-constant per-voxel scale cancels in ROCKETSHIP.) |
 | `-B` | — | No | Enable **second round** of bias field correction (applied after z-normalization). Only relevant when `-Z` is also set. |
 | `-c` | — | No | Clean the case's derivatives folder before processing. Ensures a fresh run; disables skip behavior. |
 | `-D` | — | No | Deterministic mode. Repeat runs on the same data give identical output. ANTs registration runs seeded and single-threaded, and HD-BET and AutoAIF use deterministic GPU settings. Without it, Ktrans medians vary by about 6% between runs; see [Reproducible runs](pipeline-steps.md#reproducible-runs). |
@@ -28,7 +28,7 @@ Full reference for `preprocess_all.sh`.
 | `-t` | — | No | Run only up to T1 map generation (skip DCE processing). Useful for T1-only protocols. |
 | `-T` | `dir_path` | No | Target specific subject(s)/session(s). Default: `sub-*/ses-*/`. Accepts glob patterns or explicit paths. |
 | `-w` | `path` | No | Path to the AutoAIF neural network weights file. |
-| `-Z` | — | No | Enable z-axis slice normalization on VFA and DCE images. |
+| `-Z` | — | No | Enable z-axis slice normalization on VFA images. (The DCE series is not normalized, for the same reason as `-b`.) |
 
 ### Environment variables
 

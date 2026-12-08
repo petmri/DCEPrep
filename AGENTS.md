@@ -47,7 +47,7 @@ Data flows in two stages:
 BIDS Input
   → preprocess_all.sh
       ├─ Brain extraction + registration (ANTs, FSL)
-      ├─ VFA/DCE normalization (VFA_norm.py, DCE_norm.py)
+      ├─ VFA bias correction + normalization (VFA_norm.py)
       ├─ T1 mapping (ROCKETSHIP via MATLAB)
       └─ AIF extraction (vascular_function neural network / manual)
   → DCE_all.sh
@@ -70,7 +70,6 @@ BIDS Input
 | File | Purpose |
 |------|---------|
 | `VFA_norm.py` | Z-slice intensity normalization for VFA data (double Gaussian fitting) |
-| `DCE_norm.py` | Z-slice normalization for 4D DCE data |
 | `ktrans_analysis.py` | Slice-by-slice Ktrans statistics per tissue (WM, GM, CSF) |
 | `ktrans_report.py` | Visualization: AIF curves, motion displacement, DCE temporal plots |
 | `case_report.py` | Per-subject HTML report (Jinja2 + nilearn + CairoSVG) |

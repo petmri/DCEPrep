@@ -701,7 +701,6 @@ data = {
     't1w_bet_dyn' : '../figures/t1bet_to_dyn.svg',
     't1w_wm_dyn' : '../figures/t1wm_to_dyn.svg',
     't1w_gm_dyn' : '../figures/t1gm_to_dyn.svg',
-    'Z_DCE' : f'../figures/{prefix}_desc-bfcz_DCE.svg',
     'DCE_TR' : 'Repetition Time: ' + str(DCE_tr) + 'ms',
     'DCE_FA' : 'Flip Angle: ' + str(DCE_fa) + '°',
     'Hematocrit' : 'Hematocrit: ' + str(hematocrit),

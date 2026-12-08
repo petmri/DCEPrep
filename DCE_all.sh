@@ -256,8 +256,7 @@ for der_dir in $SCRIPT_LOOP_DIR; do
 		if [ ! -f dce/${PREFIX}_desc-hmc_DCEref.nii.gz ]
 			then
 			# probably a no motion correction run, get 2nd t-slice of DCE
-			# cp dce/${PREFIX}_desc-bfc_DCE.nii.gz dce/${PREFIX}_desc-hmc_DCE.nii.gz
-			fslmerge -n 1 dce/${PREFIX}_desc-hmc_DCEref.nii.gz dce/${PREFIX}_desc-bfc_DCE.nii.gz
+			fslmerge -n 1 dce/${PREFIX}_desc-hmc_DCEref.nii.gz dce/${PREFIX}_desc-bfcz_DCE.nii.gz
 		fi
 	fi
 	if [ ! -f anat/${PREFIX}_label-brain_T1w.nii.gz ]
