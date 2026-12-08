@@ -17,6 +17,8 @@ SCRIPT_LOOP_DIRS=sub-*/ses-*
 # Default (docker/files/model_weight_huber1.h5 in this repo) is set once SCRIPT_PATH is known
 AUTOAIF_WEIGHT_PATH="${AUTOAIF_WEIGHT_PATH:-}"
 AUTOAIF_MODEL="best"
+# How AutoAIF picks the AIF voxels from its mask map: square_fitness, square or top20
+AUTOAIF_ROI_METHOD="${AUTOAIF_ROI_METHOD:-square_fitness}"
 HD_BET_COMMAND="${HD_BET_COMMAND:-hd-bet}"
 AUTO_AIF_PYTHON="${AUTO_AIF_PYTHON:-python3}"
 MAX_PARALLEL_JOBS=0
@@ -241,6 +243,11 @@ if [ $USE_AUTO_AIF -eq 1 ]; then
 	resolve_tool_path AUTO_AIF_PATH "${AUTO_AIF_PATH:-}" "main_vif.py" "/opt/vascular_function"
 	if [ -z "$AUTO_AIF_PATH" ]; then
 		echo "ERROR: Unable to locate AutoAIF. Set AUTO_AIF_PATH to the directory containing main_vif.py." >&2
+		exit 1
+	fi
+	# Older vascular_function picked the top 20 voxels with no way to choose, and fails on the flag
+	if ! grep -q -- "--roi_method" "$AUTO_AIF_PATH/main_vif.py"; then
+		echo "ERROR: AutoAIF at '$AUTO_AIF_PATH' is too old to take --roi_method. Update vascular_function to commit 1dc5b0e or later." >&2
 		exit 1
 	fi
 	if ! wait "$tensorflow_check_pid"; then
@@ -520,7 +527,7 @@ for source_dir in $DATA_DIR/$SCRIPT_LOOP_DIRS; do
 	export source_dir DATA_DIR DERIV_DIR LOG_FILE SUBJECT SESSION PREFIX SUBJECT_TP_PATH SCRIPT_PATH
 	export T1MAP_PROVIDED EN_MOTION_CORR EN_BIAS1 EN_BIAS2 EN_Z_NORM USE_AUTO_AIF USE_PYTHON T1_ONLY
 	export AIF_SUFFIX AIF_TRAINING_SUFFIX HD_BET_COMMAND AUTO_AIF_PYTHON AUTO_AIF_PATH
-	export AUTOAIF_WEIGHT_PATH AUTOAIF_MODEL ROCKETSHIP_PATH GPUFIT_PATH GPUFIT_M_PATH
+	export AUTOAIF_WEIGHT_PATH AUTOAIF_MODEL AUTOAIF_ROI_METHOD ROCKETSHIP_PATH GPUFIT_PATH GPUFIT_M_PATH
 	export MAX_PARALLEL_JOBS WORKER_STATUS_DIR WORKER_WAIT_TIMEOUT_SECONDS
 	session_start=$SECONDS
 	session_ran=1

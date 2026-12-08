@@ -91,6 +91,7 @@ run_auto_aif_inference() {
 	"$AUTO_AIF_PYTHON" $AUTO_AIF_PATH/main_vif.py --mode inference --input_path "$auto_aif_input" --save_output_path $PWD/dce \
 		--model_weight_path $AUTOAIF_WEIGHT_PATH \
 		--model_name $AUTOAIF_MODEL \
+		--roi_method "$AUTOAIF_ROI_METHOD" \
 		--save_image 1 &> dce/${PREFIX}_desc-autoaif.log
 }
 

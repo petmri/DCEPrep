@@ -35,6 +35,7 @@ Full reference for `preprocess_all.sh`.
 |---|---|
 | `HD_BET_COMMAND` | HD-BET executable to use. Defaults to `hd-bet`; set it when the default launcher is not associated with a working HD-BET environment. |
 | `AUTO_AIF_PYTHON` | Python interpreter for AutoAIF. Defaults to `python3` and must be able to import TensorFlow when `-A A` is used. |
+| `AUTOAIF_ROI_METHOD` | How AutoAIF picks the AIF voxels from its mask map: `square_fitness` (default), `square` or `top20`. Ktrans is very sensitive to this choice: `top20`, the behavior before vascular_function 1dc5b0e, gave about twice the Ktrans of `square_fitness` on a test session. |
 
 ---
 
