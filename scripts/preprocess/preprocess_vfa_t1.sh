@@ -65,10 +65,15 @@ T1_FAST() {
 
 brain_extract() {
 	local structural_img=$1
+	local hd_bet=("$HD_BET_COMMAND")
+	# -D: the same HD-BET, with cuDNN's run-time choice of algorithms turned off
+	if [ -n "${HD_BET_PYTHON:-}" ]; then
+		hd_bet=("$HD_BET_PYTHON" "$SCRIPT_PATH/scripts/hd_bet_deterministic.py")
+	fi
 	if command -v nvidia-smi &> /dev/null && nvidia-smi &> /dev/null; then
-		"$HD_BET_COMMAND" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" --save_bet_mask
+		"${hd_bet[@]}" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" --save_bet_mask
 	else
-		"$HD_BET_COMMAND" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" -device cpu --save_bet_mask
+		"${hd_bet[@]}" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" -device cpu --save_bet_mask
 	fi
 	if [ ! -f "anat/${PREFIX}_label-brain_bet.nii.gz" ] || [ ! -f "anat/${PREFIX}_label-brain.nii.gz" ]; then
 		mark_worker_failed "vfa_t1" "$source_dir HD-BET did not create expected output files. Skipping timepoint..."

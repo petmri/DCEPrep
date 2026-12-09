@@ -20,6 +20,7 @@ Full reference for `preprocess_all.sh`.
 | `-b` | — | No | Enable **first round** of bias field correction on VFA and DCE images. |
 | `-B` | — | No | Enable **second round** of bias field correction (applied after z-normalization). Only relevant when `-Z` is also set. |
 | `-c` | — | No | Clean the case's derivatives folder before processing. Ensures a fresh run; disables skip behavior. |
+| `-D` | — | No | Deterministic mode. Repeat runs on the same data give identical output. ANTs registration runs seeded and single-threaded, and HD-BET and AutoAIF use deterministic GPU settings. Without it, Ktrans medians vary by about 6% between runs; see [Reproducible runs](pipeline-steps.md#reproducible-runs). |
 | `-C` | `name` | No | Enable [comparison mode](../how-to/comparison-mode.md). Writes outputs to `derivatives/sub-##/ses-##/<name>/`. |
 | `-j` | `count` | No | Limit concurrent VFA registration and FAST jobs. Defaults to unlimited to preserve existing behavior. Start with `2` when running multiple cases on one host. |
 | `-m` | — | No | Enable head motion correction using FSL `mcflirt`. |

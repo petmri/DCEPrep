@@ -118,6 +118,7 @@ All data is assumed to be [BIDS](https://bids-specification.readthedocs.io/) com
 | `-B` | Enable second round of bias field correction (post-Z-norm, if enabled). |
 | `-c` | Clean the case's derivative folder before processing. Ensures fresh runs but disables skips. |
 | `-C [name]` | Enable comparison mode. Outputs all files to a named directory within each timepoint. Useful for comparing runs (e.g., no corrections vs. corrections). |
+| `-D` | Deterministic mode: repeat runs on the same data give identical output (seeded, single-threaded ANTs; deterministic HD-BET and AutoAIF GPU settings). |
 | `-m` | Enable motion correction. |
 | `-j [count]` | Limit concurrent VFA registration and FAST jobs within each preprocessing worker. Defaults to unlimited. |
 | `-s` | Skip preprocessing if DCE input file already exists. |
@@ -226,6 +227,7 @@ The preprocessing workers overlap independent stages. The list below describes d
 |---|---|
 | `-d [path]` | **Required.** Path to raw BIDS data directory. Should be something like bids_root/sourcedata/raw |
 | `-C [name]` | Enable comparison mode. Copies essential files from a standard run if a preprocessed run of the same name does not exist. |
+| `-D` | Deterministic mode: seeded, single-threaded MNI registration (about 40 s slower per session). |
 | `-f` | Enable FreeSurfer WM parcellation for subregion analysis. |
 | `-h` | Display help. |
 | `-p` | Use Python for ROCKETSHIP calls. |
