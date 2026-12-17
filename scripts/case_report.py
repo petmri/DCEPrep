@@ -18,7 +18,7 @@ from matplotlib import colors as mcolors
 
 from utils.aif_metric import *
 import glob
-from utils.constants import KTRANS_MIN_THRESHOLD
+from utils.constants import AIFITNESS_THRESHOLD, KTRANS_MIN_THRESHOLD
 from utils.nifti import *
 from utils.run_metadata import *
 
@@ -661,83 +661,169 @@ T1_gm_std = np.std(T1_gm_data[T1_gm_data > 0])
 # else:
 #     tp_figdir = ""
 
+def to_number(value):
+    """Return value as a float, or None if it is missing, non-numeric or not finite."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if np.isfinite(number) else None
+
+
+def fmt_number(value, digits):
+    number = to_number(value)
+    if number is None:
+        return None
+    return f'{number:.{digits}f}'
+
+
+def row(label, value, unit='', digits=None, mono=False):
+    """One key/value table row. Numeric values are rounded; failures show their message in place."""
+    note = None
+    if digits is not None:
+        shown = fmt_number(value, digits)
+        if shown is None and value is not None:
+            note = str(value)
+    elif value is None or (isinstance(value, str) and value.lower().startswith('failed')):
+        shown, note = None, (None if value is None else str(value))
+    else:
+        shown = str(value)
+    return {'label': label, 'value': shown, 'unit': unit if shown is not None else '', 'note': note, 'mono': mono}
+
+
+def metric(label, value, unit='', digits=2, sub='', flag=False):
+    return {'label': label, 'value': fmt_number(value, digits), 'unit': unit, 'sub': sub, 'flag': flag}
+
+
+def fmt_shape(shape):
+    if isinstance(shape, (tuple, list)) and shape:
+        return ' × '.join(str(int(v)) for v in shape)
+    return None
+
+
+def fmt_zooms(zooms):
+    if isinstance(zooms, (tuple, list)) and zooms:
+        return ' × '.join(f'{float(v):.2f}' for v in zooms[:3])
+    return None
+
+
+aif_metric_value = to_number(aif_metric)
+aif_flag = aif_metric_value is not None and aif_metric_value < AIFITNESS_THRESHOLD
+aif_sub = f'flagged: below {AIFITNESS_THRESHOLD}' if aif_flag else f'QC threshold {AIFITNESS_THRESHOLD}'
+
+summary_metrics = [
+    metric('WM Ktrans (median)', ktrans_median_wm, '×10⁻³/min', 3),
+    metric('GM Ktrans (median)', ktrans_median_gm, '×10⁻³/min', 3),
+    metric('WM T1 (median)', T1_wm_median, 'ms', 0),
+    metric('GM T1 (median)', T1_gm_median, 'ms', 0),
+    metric('Blood T1', blood_t1, 's', 3),
+    metric('AIFitness', aif_metric, '', 1, sub=aif_sub, flag=aif_flag),
+]
+
+# Values population_report.py reads back from this report (rounded as the old text report was)
+def json_number(value):
+    number = to_number(value)
+    return None if number is None else round(number, 4)
+
+metrics_json = json.dumps({
+    'T1_wm_median': json_number(T1_wm_median),
+    'T1_gm_median': json_number(T1_gm_median),
+    'T1_blood': to_number(blood_t1),
+    'Ktrans_wm_median': json_number(ktrans_median_wm),
+    'Ktrans_gm_median': json_number(ktrans_median_gm),
+    'AIFitness': json_number(aif_metric),
+})
+
+machine = ' '.join(str(v) for v in (manufacturer, MR_machine_model) if v) + (f' {field_strength}T' if to_number(field_strength) else '')
+
 data = {
-    'title': subject_id + ' ' + timepoint + ' Report',
-    'heading': 'Summary',
-    'Subject': 'Subject ID: ' + subject_id,
-    'Timepoint': 'Timepoint: ' + timepoint,
-    'Date': 'Date Processed: ' + date,
-    'Commit': 'Commit: ' + commit_hash,
-    'ROCKETSHIP_Commit': 'ROCKETSHIP Commit: ' + rocketship_commit_hash,
-    'Institute': 'Institute: ' + institute,
-    'Machine': 'Machine: ' + manufacturer + ' ' + MR_machine_model + ' ' + str(field_strength) + 'T',
+    'title': f'{subject_id} {timepoint} Report',
+    'subject': subject_id,
+    'session': timepoint,
+    'date': date,
+    'commit': commit_hash,
+    'commit_short': commit_hash[:7],
+    'rocketship_commit': rocketship_commit_hash,
+    'rocketship_commit_short': rocketship_commit_hash[:7],
+    'institute': institute,
+    'machine': machine,
+    'freesurfer': freesurfer,
+    'summary_metrics': summary_metrics,
+    'aif_metric_card': metric('AIFitness', aif_metric, '', 1, sub=aif_sub, flag=aif_flag),
+    'metrics_json': metrics_json,
+    'ktrans_vmax': expected_ktrans_vmax,
+    'ktrans_min_threshold': f'{KTRANS_MIN_THRESHOLD:g}',
+    'anatomy_rows': [
+        row('Matrix', fmt_shape(dimensions)),
+        row('Voxel size', fmt_zooms(voxel_size), 'mm'),
+    ],
+    't1_rows': [
+        row('Source', 'Scanner-calculated' if scanner_t1map else 'VFA fit'),
+    ] + ([] if scanner_t1map else [
+        row('TR', TR, 'ms', 3),
+        row('Flip angles', ', '.join(f'{fa}°' for fa in FAs) if FAs and min(FAs) > 0 else FA_str),
+        row('Backend', GPU_T1),
+    ]) + [
+        row('WM median', T1_wm_median, 'ms', 1),
+        row('WM SD', T1_wm_std, 'ms', 1),
+        row('GM median', T1_gm_median, 'ms', 1),
+        row('GM SD', T1_gm_std, 'ms', 1),
+    ],
+    'runa_rows': [
+        row('Repetition time', DCE_tr, 'ms', 3),
+        row('Flip angle', DCE_fa, '°', 1),
+        row('Hematocrit', hematocrit, '', 2),
+        row('SNR threshold', snr_threshold, '', 1),
+        row('Relaxivity', relaxivity, '/mM/s', 2),
+        row('Blood T1', blood_t1, 's', 3),
+        row('Source', A_last_line.strip(), mono=True),
+    ],
+    'runb_rows': [
+        row('Time resolution', time_resolution, 's', 3),
+        row('AIF fit R² (fitted)', r2_aif_fit, '', 4),
+        row('AIF fit R² (raw)', r2_raw_values, '', 4),
+    ],
+    'rund_rows': [
+        row('Model', dce_model),
+        row('Backend', GPU_DCE),
+        row('Elapsed time', dce_elapsed_time, 's', 2),
+    ],
+    'ktrans_rows': [
+        row('WM median', ktrans_median_wm, '×10⁻³/min', 3),
+        row('WM SD', ktrans_std_wm, '×10⁻³/min', 3),
+        row('GM median', ktrans_median_gm, '×10⁻³/min', 3),
+        row('GM SD', ktrans_std_gm, '×10⁻³/min', 3),
+    ],
     'ktrans': '../figures/ktrans.svg',
-    'image_alt1': 'Missing image',
-    'Dimensions': 'Dimensions: ' + str(dimensions),
-    'Voxel_Size': 'Voxel Size: ' + str(voxel_size),
-    'Overlay': '../figures/overlay.svg',
     'T1w': '../figures/t1w.svg',
-    'T1w_mask': '../figures/t1w_mask.svg',
-    'T1w_gm': '../figures/t1w_gm.svg',
-    'T1w_wm': '../figures/t1w_wm.svg',
+    'mask_figures': [
+        {'src': '../figures/t1w_mask.svg', 'caption': 'Brain mask'},
+        {'src': '../figures/t1w_wm.svg', 'caption': 'White matter segmentation'},
+        {'src': '../figures/t1w_gm.svg', 'caption': 'Gray matter segmentation'},
+    ],
     'T1w_to_DCEref': f'../figures/{prefix}_space-DCEref_T1w.svg',
-    'T1_TR': 'TR: n/a' if scanner_t1map else 'TR: ' + str(TR) + 'ms',
-    'T1_FAs': 'FAs: ' + FA_str,
-    'T1_GPU': str(GPU_T1),
-    'T1_wm_median': 'T1 wm median: ' + str(round(T1_wm_median, 4)),
-    'T1_wm_std': 'T1 wm std: ' + str(round(T1_wm_std, 4)),
-    'T1_gm_median': 'T1 gm median: ' + str(round(T1_gm_median, 4)),
-    'T1_gm_std': 'T1 gm std: ' + str(round(T1_gm_std, 4)),
     'T1_map': '../figures/t1_map.svg',
-    'displacements' : '../figures/displacements.svg',
-    'AIF_mask': f'../figures/{prefix}_desc-AIF_mask.svg',
-    'AIF_metric' : "AIFitness: " + str(aif_metric),
-    'AIF_curve': f'../figures/{prefix}_desc-AIF_resampledcurve.svg',
+    'displacements': '../figures/displacements.svg',
+    'AIF_mask': f'../figures/{prefix}_label-AIF_mask.svg',
+    'AIF_curve': f'../figures/{prefix}_label-AIF_desc-resampled_mask.svg',
     'AIF_overlay': f'../figures/{prefix}_desc-AIF_overlay.svg',
     'AIF_graph': f'../figures/{prefix}_desc-AIF_curve.svg',
     'DCEref': f'../figures/{prefix}_desc-hmc_DCEref.svg',
-    'wmparc_overlay': f'../figures/wmparc_overlay.svg',
-    't1w_dyn' : f'../figures/{prefix}_space-DCEref_T1w.svg',
-    't1w_bet_dyn' : '../figures/t1bet_to_dyn.svg',
-    't1w_wm_dyn' : '../figures/t1wm_to_dyn.svg',
-    't1w_gm_dyn' : '../figures/t1gm_to_dyn.svg',
-    'DCE_TR' : 'Repetition Time: ' + str(DCE_tr) + 'ms',
-    'DCE_FA' : 'Flip Angle: ' + str(DCE_fa) + '°',
-    'Hematocrit' : 'Hematocrit: ' + str(hematocrit),
-    'SNR_Threshold' : 'SNR Threshold: ' + str(snr_threshold),
-    'Relaxivity' : 'Relaxivity: ' + str(relaxivity) + '/mM/sec',
-    'T1_blood' : 'Blood T1: ' + str(blood_t1) + 's',
-    'A_last_line' : str(A_last_line),
-    'Time_Resolution' : 'Time Resolution: ' + str(time_resolution) + 's',
-    'R_squared_fit' : 'R squared of AIF fit (fitted): ' + str(r2_aif_fit),
-    'R_squared_raw' : 'R squared of AIF fit (raw): ' + str(r2_raw_values),
-    'DCE_AIF_fit' : '../figures/dceAIF_fitting.png',
-    'DCE_AIF_timecurve' : '../figures/dce_timecurves.png',
-    'DCE_model' : 'Model: ' + dce_model,
-    'GPU_DCE' : str(GPU_DCE),
-    'DCE_elapsed_time' : 'Elapsed time: ' + str(dce_elapsed_time) + 's',
-    'ktrans_zeros' : f'../figures/{prefix}_desc-zeros.png',
-    'ktrans_analysis' : f'../figures/{prefix}_desc-analysis.png',
-    'ktrans_wm_mean' : 'Mean wm Ktrans: ' + str(round(mean_wm, 4)),
-    'ktrans_wm_median' : 'Median wm Ktrans: ' + str(round(ktrans_median_wm, 4)),
-    'ktrans_wm_std' : 'Std wm Ktrans: ' + str(round(ktrans_std_wm, 4)),
-    'ktrans_gm_mean' : 'Mean gm Ktrans: ' + str(round(mean_gm, 4)),
-    'ktrans_gm_median' : 'Median gm Ktrans: ' + str(round(ktrans_median_gm, 4)),
-    'ktrans_gm_std' : 'Std gm Ktrans: ' + str(round(ktrans_std_gm, 4)),
-    'MNI_img' : '../figures/MNI152_T1_1mm_brain.svg',
-    'MNI_T1w' : '../figures/t1w_MNI.svg',
-    'MNI_Ktrans' : '../figures/ktrans_MNI.svg',
+    'wmparc_overlay': '../figures/wmparc_overlay.svg',
+    't1w_bet_dyn': '../figures/t1bet_to_dyn.svg',
+    't1w_wm_dyn': '../figures/t1wm_to_dyn.svg',
+    't1w_gm_dyn': '../figures/t1gm_to_dyn.svg',
+    'DCE_AIF_fit': '../figures/dceAIF_fitting.png',
+    'DCE_AIF_timecurve': '../figures/dce_timecurves.png',
+    'ktrans_zeros': f'../figures/{prefix}_desc-zeros.png',
+    'ktrans_analysis': f'../figures/{prefix}_desc-analysis.png',
 }
 
-# insert VFAs into template
-flips = ['flip-01', 'flip-02', 'flip-03', 'flip-04', 'flip-05', 'flip-06', 'flip-07']
-data['FAs'] = []
-data['Zs'] = []
-data['num_FAs'] = len(FAs)
-for i in range(len(FAs)):
-    data['FAs'].append('FA ' + str(FAs[i]))
-    data['num_FAs'] = len(FAs)
-    data['Zs'].append(f'../figures/{prefix}_{flips[i]}_space-DCEref_desc-bfcz_VFA.svg')
+# VFA normalization figures, one per flip angle
+data['vfa_figures'] = [
+    {'label': f'Flip angle {fa}°', 'src': f'../figures/{prefix}_flip-{i + 1:02d}_space-DCEref_desc-bfcz_VFA.svg'}
+    for i, fa in enumerate(FAs)
+]
 
 output = template.render(data)
 

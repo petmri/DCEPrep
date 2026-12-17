@@ -1,281 +1,600 @@
-<html>
+<!DOCTYPE html>
+{% macro kv(rows) -%}
+{% for r in rows %}
+<tr><th>{{ r.label }}</th>{% if r.value is none %}<td class="missing">{{ r.note or 'not available' }}</td>{% else %}<td{% if r.mono %} class="mono"{% endif %}>{{ r.value }}{% if r.unit %}<span class="unit">{{ r.unit }}</span>{% endif %}</td>{% endif %}</tr>
+{% endfor %}
+{%- endmacro %}
+<html lang="en">
 <head>
-    <title>{{ title }}</title>
-    <style>
-        body {
-            padding-top: 35px;
-        }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+    :root {
+        --bg: #f5f6f8;
+        --panel: #ffffff;
+        --ink: #1d232b;
+        --muted: #5f6b7a;
+        --faint: #8a95a3;
+        --rule: #e1e5ea;
+        --accent: #1f4e79;
+        --accent-soft: #e8eff6;
+        --ok: #2e7d4f;
+        --ok-soft: #e6f2eb;
+        --warn: #a15c00;
+        --warn-soft: #fbf0df;
+        --sidebar: 232px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
 
-        /* Styles for the navbar */
-        .navbar {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            background-color: #333;
-            height: 50px;
-            display: flex;
-            justify-content: flex-start;
-            align-items: center;
-            z-index: 999;
-        }
+    * { box-sizing: border-box; }
 
-        .navbar-nav {
-            list-style-type: none;
-            display: flex;
-            margin: 0;
-            padding: 0;
-        }
+    html { scroll-behavior: smooth; scroll-padding-top: 16px; }
 
-        .navbar-nav li {
-        position: relative;
-        }
+    body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
 
-        .navbar-nav ul.dropdown {
-            position: absolute;
-            top: 30px;
-            display: none;
-            background-color: #fff;
-            padding: 0px;
-            box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
-            list-style-type: none;
-            width: 100%;
-        }
+    /* ---------- Sidebar navigation ---------- */
+    .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: var(--sidebar);
+        padding: 24px 0;
+        background: #1c2733;
+        color: #c9d3de;
+        overflow-y: auto;
+    }
+    .sidebar .brand {
+        padding: 0 22px 18px;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+        margin-bottom: 12px;
+    }
+    .sidebar .brand .tool {
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #8fa3b8;
+    }
+    .sidebar .brand .case {
+        margin-top: 4px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #ffffff;
+    }
+    .sidebar .group {
+        padding: 14px 22px 4px;
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #7b8ea3;
+    }
+    .sidebar a {
+        display: block;
+        padding: 5px 22px 5px 30px;
+        color: #c9d3de;
+        text-decoration: none;
+        border-left: 3px solid transparent;
+    }
+    .sidebar a:hover { background: rgba(255,255,255,0.05); color: #fff; }
+    .sidebar a.active { border-left-color: #6fa8dc; color: #fff; background: rgba(255,255,255,0.06); }
 
-        .navbar-nav li:hover ul.dropdown {
-            display: block;
-        }
+    /* ---------- Main column ---------- */
+    main {
+        margin-left: var(--sidebar);
+        padding: 32px 40px 64px;
+        max-width: calc(var(--sidebar) + 1240px);
+    }
 
-        .navbar-nav ul.dropdown li {
-            margin: 10px 0;
-        }
+    header.report-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 24px;
+        padding-bottom: 18px;
+        margin-bottom: 24px;
+        border-bottom: 2px solid var(--accent);
+    }
+    header.report-head .eyebrow {
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 600;
+    }
+    header.report-head h1 {
+        margin: 4px 0 0;
+        font-size: 28px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+    }
+    header.report-head .generated {
+        text-align: right;
+        color: var(--muted);
+        font-size: 12px;
+    }
 
-        .navbar-nav ul.dropdown li a {
-            color: #000;
-            text-decoration: none;
-        }
+    section.block {
+        background: var(--panel);
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        padding: 22px 26px 26px;
+        margin-bottom: 20px;
+    }
+    .part-title {
+        margin: 36px 0 12px;
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 600;
+    }
+    section.block h2 {
+        margin: 0 0 4px;
+        font-size: 18px;
+        font-weight: 600;
+    }
+    section.block h3 {
+        margin: 22px 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--muted);
+    }
+    section.block p.lede {
+        margin: 0 0 16px;
+        color: var(--muted);
+    }
 
-        .navbar-nav ul.dropdown li:hover a {
-            background-color: #f1f1f1;
-        }
+    /* ---------- Key / value tables ---------- */
+    .layout-2 {
+        display: grid;
+        grid-template-columns: minmax(260px, 360px) 1fr;
+        gap: 28px;
+        align-items: start;
+    }
+    table.kv {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    table.kv th, table.kv td {
+        padding: 7px 0;
+        border-bottom: 1px solid var(--rule);
+        text-align: left;
+        vertical-align: top;
+    }
+    table.kv tr:last-child th, table.kv tr:last-child td { border-bottom: none; }
+    table.kv th { color: var(--muted); font-weight: 500; padding-right: 16px; white-space: nowrap; }
+    table.kv td { font-variant-numeric: tabular-nums; }
+    table.kv td .unit { color: var(--faint); margin-left: 3px; }
+    table.kv td.missing { color: var(--warn); font-style: italic; }
+    table.kv td.mono { font-family: var(--mono); font-size: 12px; word-break: break-all; }
 
-        .nav-item {
-            margin-right: 10px;
-        }
+    .meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 2px 28px;
+        margin-bottom: 22px;
+    }
+    .meta-grid div { padding: 6px 0; border-bottom: 1px solid var(--rule); }
+    .meta-grid .k { display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+    .meta-grid .v { font-size: 13px; }
+    .meta-grid .v.mono { font-family: var(--mono); font-size: 12px; }
 
-        .nav-item a {
-            color: #ffffff;
-            text-decoration: none;
-            padding: 10px;
-        }
+    /* ---------- Metric cards ---------- */
+    .metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+        margin-bottom: 24px;
+    }
+    .metric {
+        border: 1px solid var(--rule);
+        border-top: 3px solid var(--accent);
+        border-radius: 4px;
+        padding: 12px 14px;
+        background: #fbfcfd;
+    }
+    .metric.flag { border-top-color: var(--warn); background: var(--warn-soft); }
+    .metric .label { font-size: 12px; color: var(--muted); }
+    .metric .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .metric .value .unit { font-size: 12px; font-weight: 400; color: var(--faint); margin-left: 4px; }
+    .metric .sub { font-size: 12px; color: var(--faint); }
+    .metric .value.na { font-size: 16px; color: var(--warn); font-style: italic; font-weight: 400; }
 
-        .nav-item a:hover {
-            background-color: #555;
-        }
+    .pill {
+        display: inline-block;
+        padding: 1px 8px;
+        border-radius: 10px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
 
-        .image-container {
-            position: relative;
-            width: 75%;
-            height: 40%;
-            background-color: rgba(0, 0, 0, 0);
-        }
+    /* ---------- Figures ---------- */
+    figure.fig { margin: 0 0 18px; }
+    figure.fig img { display: block; max-width: 100%; height: auto; margin: 0 auto; background: #fff; }
+    figure.fig > img { max-height: 560px; width: auto; }
+    figure.fig.dark img { background: #000; }
+    figure.fig figcaption {
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--muted);
+        text-align: center;
+    }
+    .fig-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 18px;
+        align-items: start;
+    }
 
-        .image-container img {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            transition: opacity 1s ease-in-out;
-        }
+    /* Base image with an overlay stacked on top; hover hides the overlay */
+    .compare { display: grid; cursor: crosshair; max-width: 900px; margin: 0 auto; }
+    .compare img { grid-area: 1 / 1; width: 100%; height: auto; transition: opacity 0.35s ease; }
+    .compare:hover img.overlay { opacity: 0; }
 
-        .image-container img.fade {
-            opacity: 0;
-        }
+    .img-missing {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 90px;
+        padding: 16px;
+        border: 1px dashed var(--rule);
+        border-radius: 4px;
+        color: var(--faint);
+        font-style: italic;
+        background: #fafbfc;
+        text-align: center;
+    }
 
-        .image-container:hover img {
-            opacity: 0;
-        }
+    footer {
+        margin-top: 32px;
+        color: var(--faint);
+        font-size: 12px;
+    }
 
-        .dce-image-container {
-            display: flex;
-        }
+    @media (max-width: 960px) {
+        .sidebar { position: static; width: auto; padding: 14px 0; }
+        main { margin-left: 0; padding: 20px; }
+        .layout-2 { grid-template-columns: 1fr; }
+    }
 
-        .dce-image-container img {
-            flex: 1;
-            width: 100%;
-            height: auto;
-        }
-
-        
-    </style>
-    </head>
+    @media print {
+        body { background: #fff; font-size: 11px; }
+        .sidebar { display: none; }
+        main { margin: 0; padding: 0; max-width: none; }
+        section.block { border: none; padding: 0; break-inside: avoid-page; }
+        figure.fig { break-inside: avoid; }
+        .compare img.overlay { opacity: 1 !important; }
+    }
+</style>
+</head>
 <body>
-    <nav class="navbar">
-        <ul class="navbar-nav">
-            <li class="nav-item"><a href="#">Summary</a></li>
-            <li class="nav-item">
-                <a href="#Preprocessing">Preprocessing</a>
-                <ul class="dropdown">
-                    <li><a href="#T1w_masks">T1w Masks</a></li>
-                    <li><a href="#T1w_to_DCEref">T1w->DCEref</a></li>
-                    <li><a href="#VFA_Z-norm">VFA Z</a></li>
-                    <li><a href="#T1_map">T1 Map</a></li>
-                    <li><a href="#MCFLIRT">MCFLIRT</a></li>
-                    <li><a href="#AIF">AIF</a></li>
-                    <li><a href="#T1w_dyn">T1w->dyn</a></li>
-                </ul>
-            </li>
-            
-            <li class="nav-item">
-                <a href="#DCE">DCE</a>
-                <ul class="dropdown">
-                    <li><a href="#RUN_A">RUNA</a></li>
-                    <li><a href="#RUN_B">RUNB</a></li>
-                    <li><a href="#RUN_D">RUND</a></li>
-                    <li><a href="#Ktrans">Ktrans</a></li>
-                    <li><a href="#MNI">MNI</a></li>
-                </ul>
-            </li>
-        </ul>
-    </nav>
-    <p></p>
-    <h1 id="Summary">Summary</h1>
-    <ul>
-        <li>{{ Subject }}</li>
-        <li>{{ Timepoint }}</li>
-        <li>{{ Date }}</li>
-        <li>{{ Commit }}</li>
-        <li>{{ ROCKETSHIP_commit }}</li>
-        <li>{{ Institute }}</li>
-        <li>{{ Machine }}</li>
-    </ul>
-    <h2>Ktrans (/min)</h2>
-    <img src="{{ ktrans }}" alt="{{ ELYOUEL }}" width="90%" alt="{{ image_alt1 }}"></img>
-    <h1 id="Preprocessing">Preprocessing</h1>
-    <h2>Anatomical Info</h2>
-    <li>{{ Dimensions }}</li>
-    <li>{{ Voxel_Size }}</li>
-    <h2 id="T1w_masks">T1w Segmentation and Brain Mask</h2>
-    <div id="image-container" class="image-container">
-        <img id="image1_mask" src="{{ T1w }}" alt="{{ image_alt1 }}">
-        <img id="image2_mask" src="{{ T1w_mask }}" alt="{{ image_alt2 }}">
-    </div>
-    <div id="image-container-1" class="image-container">
-        <img id="image1wm" src="{{ T1w }}" alt="{{ image_alt1 }}">
-        <img id="image2wm" src="{{ T1w_wm }}" alt="{{ image_alt2 }}">
-    </div>
-    <div id="image-container-2" class="image-container">
-        <img id="image1gm" src="{{ T1w }}" alt="{{ image_alt1 }}">
-        <img id="image2gm" src="{{ T1w_gm }}" alt="{{ image_alt2 }}">
-    </div>
-    <h2 id="T1w_to_DCEref">T1w Registration to DCEref Space</h2>
-    <img src="{{ T1w_to_DCEref }}" alt="{{ image_alt1 }}"></img>
-    <h2 id="VFA_Z-norm">VFA Z-Normalization</h2>
-    {% for i in range(0, num_FAs) %}
-        <h3> {{ FAs[i] }} </h3>
-        <img src="{{ Zs[i] }}" alt="{{ image_alt1 }}" width="1000"></img>
-    {% endfor %}
-    <h2 id="T1_map">T1 Map</h2>
-    <!-- <p>check for T1 ROCKETSHIP params</p> -->
-    <li>{{ T1_TR }}</li>
-    <li>{{ T1_FAs }}</li>
-    <li>{{ T1_GPU }}</li>
-    <li>{{ T1_wm_median }}</li>
-    <li>{{ T1_wm_std }}</li>
-    <li>{{ T1_gm_median }}</li>
-    <li>{{ T1_gm_std }}</li>
-    <img src="{{ T1_map }}" alt="{{ image_alt1 }}" width="75%"></img>
-    <!-- <p>T1 wm/gm graphs</p> -->
-    <h2 id="MCFLIRT">MCFLIRT Displacements</h2>
-    <img src="{{ displacements }}" alt="{{ image_alt1 }}" width="1000"></img>
-    <h2 id="AIF">AIF mask and curve</h2>
-    <img src="{{ AIF_mask }}" alt="AutoAIF img missing" width="50%"></img>
-    <img src="{{ AIF_curve }}" alt="AutoAIF img missing" width="50%"></img>
-    <br>
-    <img src="{{ AIF_overlay }}" width="50%"></img>
-    <p>{{ AIF_metric }}</p>
-    <img src="{{ AIF_graph }}" width="50%"></img>
-    <h2 id="T1w_dyn">Registrations to Dynamic Space</h2>
-    <img src="{{ t1w_bet_dyn }}" alt="{{ image_alt1 }}"></img>
-    <img src="{{ t1w_wm_dyn }}" alt="{{ image_alt1 }}"></img>
-    <img src="{{ t1w_gm_dyn }}" alt="{{ image_alt1 }}"></img>
-    <h1 id="DCE">DCE Outputs</h1>
-    <h2 id="RUN_A">RUN A</h2>
-    <ul>
-        <li>{{ DCE_TR }}</li>
-        <li>{{ DCE_FA }}</li>
-        <li>{{ Hematocrit }}</li>
-        <li>{{ SNR_Threshold }}</li>
-        <li>{{ Relaxivity }}</li>
-        <li>{{ T1_blood }}</li>
-        <li>{{ A_last_line }}</li>
-    </ul>
-    <!-- % of voxels removed? -->
-    <h2 id="RUN_B">RUN B</h2>
-    <ul>
-        <li>{{ Time_Resolution }}</li>
-        <li>{{ R_squared_fit }}</li>
-        <li>{{ R_squared_raw }}</li>
-    </ul>
-    <!-- <h3>AIF Fitting and Time Curves</h2> -->
-    <div class="dce-image-container">
-        <img src="{{ DCE_AIF_fit }}" alt="{{ image_alt1 }}" width="800"></img>
-        <img src="{{ DCE_AIF_timecurve }}" alt="{{ image_alt1 }}" width="800"></img>
-    </div>
-    <h2 id="RUN_D">RUN D</h2>
-    <ul>
-        <li>{{ DCE_model }}</li>
-        <li>{{ GPU_DCE }}</li>
-        <li>{{ DCE_elapsed_time }}</li>
-    </ul>
-    <h2 id="Ktrans">Ktrans maps (10^-3/min)</h2>
-    <ul>
-        <!-- <li>{{ ktrans_wm_mean }}</li> -->
-        <li>{{ ktrans_wm_median }}</li>
-        <li>{{ ktrans_wm_std }}</li>
-        <!-- <li>{{ ktrans_gm_mean }}</li> -->
-        <li> {{ ktrans_gm_median }}</li>
-        <li>{{ ktrans_gm_std }}</li>
-    </ul>
-    <img src="{{ ktrans }}" alt="{{ ELYOUEL }}" width="1600"></img>
-    <!-- <p>maybe Ktrans with segmentation overlay</p> -->
-    <h2>Ktrans stats</h2>
-    <div class="dce-image-container">
-        <img src="{{ ktrans_zeros }}" alt="{{ image_alt1 }}" width="800"></img>
-        <img src="{{ ktrans_analysis }}" alt="{{ image_alt1 }}" width="800"></img>
-    </div>
-    <h2>wmparc Registration</h2>
-    <div id="wmparc_hover" class="image-container">
-        <img id="dceref" src="{{ DCEref }}" alt="{{ image_alt1 }}">
-        <img id="wmparc_overlay" src="{{ wmparc_overlay }}" alt="{{ image_alt2 }}">
-    </div>
-    <!-- <h2 id="MNI">MNI Registration</h2>
-    <div id="image-container-3" class="image-container">
-        <img id="MNI_std" src="{{ MNI_img }}" alt="{{ image_alt1 }}" width="800"></img>
-        <img id="T1w_MNI" src="{{ MNI_T1w }}" alt="{{ image_alt1 }}" width="800"></img>
-    </div> -->
-    <!-- <div id="image-container-3" class="image-container">
-        <img id="MNI_std" src="{{ MNI_img }}" alt="{{ image_alt1 }}" width="800"></img>
-        <img id="Ktrans_MNI" src="{{ MNI_Ktrans }}" alt="{{ image_alt1 }}" width="800"></img>
-    </div> -->
-    <h2 id="Placement">Placement in Population</h2>
-    <img src="placeholder_wm" alt="to be inserted post-population report" width="800"></img>
-    <img src="placeholder_gm" alt="to be inserted post-population report" width="800"></img>
-    <script>
-        var containers = document.querySelectorAll('.image-container');
-        containers.forEach(function(container) {
-            container.addEventListener('mouseenter', function() {
-                var images = container.querySelectorAll('img');
-                images[0].style.opacity = 1;
-            });
 
-            container.addEventListener('mouseleave', function() {
-                var images = container.querySelectorAll('img');
-                images[0].style.opacity = 1;
-            });
+<nav class="sidebar" aria-label="Report sections">
+    <div class="brand">
+        <div class="tool">DCEPrep case report</div>
+        <div class="case">{{ subject }} · {{ session }}</div>
+    </div>
+    <a href="#Summary">Summary</a>
+
+    <div class="group">Preprocessing</div>
+    <a href="#Anatomy">Anatomy</a>
+    <a href="#T1w_masks">T1w segmentation</a>
+    <a href="#T1w_to_DCEref">T1w → DCEref</a>
+    {% if vfa_figures %}<a href="#VFA_Z-norm">VFA normalization</a>{% endif %}
+    <a href="#T1_map">T1 map</a>
+    <a href="#MCFLIRT">Head motion</a>
+    <a href="#AIF">Arterial input function</a>
+    <a href="#T1w_dyn">Masks in dynamic space</a>
+
+    <div class="group">DCE analysis</div>
+    <a href="#DCE_params">Signal → concentration</a>
+    <a href="#AIF_fit">AIF fit</a>
+    <a href="#Model_fit">Model fit</a>
+    <a href="#Ktrans">K<sup>trans</sup> maps</a>
+    {% if freesurfer %}<a href="#wmparc">wmparc registration</a>{% endif %}
+    <a href="#Placement">Population placement</a>
+</nav>
+
+<main>
+    <header class="report-head">
+        <div>
+            <div class="eyebrow">DCE-MRI processing report</div>
+            <h1>{{ subject }} <span style="color: var(--faint); font-weight: 400;">/</span> {{ session }}</h1>
+        </div>
+        <div class="generated">
+            Generated {{ date }}<br>
+            DCEPrep <span style="font-family: var(--mono);">{{ commit_short }}</span>
+        </div>
+    </header>
+
+    <!-- ================= SUMMARY ================= -->
+    <section class="block" id="Summary">
+        <h2>Summary</h2>
+        <p class="lede">Key outputs for this session. Tissue values are medians over the registered tissue masks.</p>
+
+        <div class="meta-grid">
+            <div><span class="k">Subject</span><span class="v">{{ subject }}</span></div>
+            <div><span class="k">Session</span><span class="v">{{ session }}</span></div>
+            <div><span class="k">Institution</span><span class="v">{{ institute }}</span></div>
+            <div><span class="k">Scanner</span><span class="v">{{ machine }}</span></div>
+            <div><span class="k">DCEPrep commit</span><span class="v mono" title="{{ commit }}">{{ commit_short }}</span></div>
+            <div><span class="k">ROCKETSHIP commit</span><span class="v mono" title="{{ rocketship_commit }}">{{ rocketship_commit_short }}</span></div>
+        </div>
+
+        <div class="metrics">
+            {% for m in summary_metrics %}
+            <div class="metric{% if m.flag %} flag{% endif %}">
+                <div class="label">{{ m.label }}</div>
+                {% if m.value is not none %}
+                <div class="value">{{ m.value }}<span class="unit">{{ m.unit }}</span></div>
+                {% else %}
+                <div class="value na">not available</div>
+                {% endif %}
+                {% if m.sub %}<div class="sub">{{ m.sub }}</div>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <figure class="fig dark">
+            <img src="{{ ktrans }}" alt="K-trans map">
+            <figcaption>K<sup>trans</sup> map, axial slices (colour scale 0–{{ ktrans_vmax }} /min).</figcaption>
+        </figure>
+    </section>
+
+    <!-- ================= PREPROCESSING ================= -->
+    <div class="part-title">Preprocessing</div>
+
+    <section class="block" id="Anatomy">
+        <h2>Anatomical information</h2>
+        <p class="lede">Geometry of the DCE reference grid that parametric maps are written on.</p>
+        <table class="kv" style="max-width: 420px;">
+            {{ kv(anatomy_rows) }}
+        </table>
+    </section>
+
+    <section class="block" id="T1w_masks">
+        <h2>T1w segmentation and brain mask</h2>
+        <p class="lede">Native T1w space. Hover an image to hide the mask and see the underlying T1w.</p>
+        {% for f in mask_figures %}
+        <figure class="fig">
+            <div class="compare">
+                <img src="{{ T1w }}" alt="T1w">
+                <img class="overlay" src="{{ f.src }}" alt="{{ f.caption }}">
+            </div>
+            <figcaption>{{ f.caption }}</figcaption>
+        </figure>
+        {% endfor %}
+    </section>
+
+    <section class="block" id="T1w_to_DCEref">
+        <h2>T1w registration to DCEref space</h2>
+        <figure class="fig dark">
+            <img src="{{ T1w_to_DCEref }}" alt="T1w in DCEref space">
+            <figcaption>T1w resampled into DCE reference space.</figcaption>
+        </figure>
+    </section>
+
+    {% if vfa_figures %}
+    <section class="block" id="VFA_Z-norm">
+        <h2>VFA bias correction and Z-normalization</h2>
+        <p class="lede">Per-flip-angle variable flip angle images after bias-field correction and slice-wise normalization.</p>
+        {% for f in vfa_figures %}
+        <h3>{{ f.label }}</h3>
+        <figure class="fig">
+            <img src="{{ f.src }}" alt="{{ f.label }} normalization">
+        </figure>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="block" id="T1_map">
+        <h2>T1 map</h2>
+        <div class="layout-2">
+            <table class="kv">
+                {{ kv(t1_rows) }}
+            </table>
+            <figure class="fig dark">
+                <img src="{{ T1_map }}" alt="T1 map">
+                <figcaption>T1 map in DCEref space (0–5000 ms).</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <section class="block" id="MCFLIRT">
+        <h2>Head motion (MCFLIRT)</h2>
+        <p class="lede">Absolute and relative displacement across dynamic frames.</p>
+        <figure class="fig">
+            <img src="{{ displacements }}" alt="MCFLIRT displacements">
+        </figure>
+    </section>
+
+    <section class="block" id="AIF">
+        <h2>Arterial input function</h2>
+        <div class="metrics" style="max-width: 420px;">
+            {% set m = aif_metric_card %}
+            <div class="metric{% if m.flag %} flag{% endif %}">
+                <div class="label">{{ m.label }}</div>
+                {% if m.value is not none %}
+                <div class="value">{{ m.value }}</div>
+                {% else %}
+                <div class="value na">not available</div>
+                {% endif %}
+                {% if m.sub %}<div class="sub">{{ m.sub }}</div>{% endif %}
+            </div>
+        </div>
+        <div class="fig-row">
+            <figure class="fig">
+                <img src="{{ AIF_mask }}" alt="AIF mask">
+                <figcaption>AIF mask selection.</figcaption>
+            </figure>
+            <figure class="fig">
+                <img src="{{ AIF_curve }}" alt="Resampled AIF curve">
+                <figcaption>Resampled AIF curve.</figcaption>
+            </figure>
+        </div>
+        <div class="fig-row">
+            <figure class="fig">
+                <img src="{{ AIF_overlay }}" alt="AIF overlay">
+                <figcaption>AIF voxels overlaid on frame 5 of the dynamic series.</figcaption>
+            </figure>
+            <figure class="fig">
+                <img src="{{ AIF_graph }}" alt="AIF curve">
+                <figcaption>Mean AIF signal, normalized to pre-contrast baseline.</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <section class="block" id="T1w_dyn">
+        <h2>Tissue masks in dynamic space</h2>
+        <figure class="fig dark">
+            <img src="{{ t1w_bet_dyn }}" alt="Brain mask in DCEref">
+            <figcaption>Brain mask.</figcaption>
+        </figure>
+        <figure class="fig dark">
+            <img src="{{ t1w_wm_dyn }}" alt="WM mask in DCEref">
+            <figcaption>White matter mask.</figcaption>
+        </figure>
+        <figure class="fig dark">
+            <img src="{{ t1w_gm_dyn }}" alt="GM mask in DCEref">
+            <figcaption>Gray matter mask.</figcaption>
+        </figure>
+    </section>
+
+    <!-- ================= DCE ================= -->
+    <div class="part-title">DCE analysis</div>
+
+    <section class="block" id="DCE_params">
+        <h2>Signal to concentration <span class="pill">Run A</span></h2>
+        <table class="kv" style="max-width: 560px;">
+            {{ kv(runa_rows) }}
+        </table>
+    </section>
+
+    <section class="block" id="AIF_fit">
+        <h2>AIF fit and time curves <span class="pill">Run B</span></h2>
+        <table class="kv" style="max-width: 560px; margin-bottom: 18px;">
+            {{ kv(runb_rows) }}
+        </table>
+        <div class="fig-row">
+            <figure class="fig">
+                <img src="{{ DCE_AIF_fit }}" alt="AIF fitting">
+                <figcaption>AIF fit.</figcaption>
+            </figure>
+            <figure class="fig">
+                <img src="{{ DCE_AIF_timecurve }}" alt="DCE time curves">
+                <figcaption>Tissue and AIF time curves.</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <section class="block" id="Model_fit">
+        <h2>Pharmacokinetic model fit <span class="pill">Run D</span></h2>
+        <table class="kv" style="max-width: 560px;">
+            {{ kv(rund_rows) }}
+        </table>
+    </section>
+
+    <section class="block" id="Ktrans">
+        <h2>K<sup>trans</sup> maps</h2>
+        <div class="layout-2">
+            <table class="kv">
+                {{ kv(ktrans_rows) }}
+            </table>
+            <p class="lede" style="margin: 0;">Statistics use voxels inside each tissue mask with K<sup>trans</sup> above {{ ktrans_min_threshold }} /min. Values are in 10<sup>-3</sup>/min.</p>
+        </div>
+        <figure class="fig dark" style="margin-top: 18px;">
+            <img src="{{ ktrans }}" alt="K-trans map">
+            <figcaption>K<sup>trans</sup> map, axial slices (colour scale 0–{{ ktrans_vmax }} /min).</figcaption>
+        </figure>
+        <h3>Slice-wise statistics</h3>
+        <div class="fig-row">
+            <figure class="fig">
+                <img src="{{ ktrans_zeros }}" alt="Zero-valued voxels per slice">
+                <figcaption>Zero / excluded voxels per slice.</figcaption>
+            </figure>
+            <figure class="fig">
+                <img src="{{ ktrans_analysis }}" alt="K-trans per-slice analysis">
+                <figcaption>Per-slice K<sup>trans</sup> by tissue.</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    {% if freesurfer %}
+    <section class="block" id="wmparc">
+        <h2>wmparc registration</h2>
+        <p class="lede">FreeSurfer wmparc labels on the DCE reference. Hover to hide the labels.</p>
+        <figure class="fig dark">
+            <div class="compare">
+                <img src="{{ DCEref }}" alt="DCE reference">
+                <img class="overlay" src="{{ wmparc_overlay }}" alt="wmparc overlay">
+            </div>
+        </figure>
+    </section>
+    {% endif %}
+
+    <section class="block" id="Placement">
+        <h2>Placement in population</h2>
+        <p class="lede">Where this session's median K<sup>trans</sup> falls in the cohort. Filled in when the population report is run.</p>
+        <div class="fig-row">
+            <figure class="fig">
+                <img src="placeholder_wm" alt="WM placement histogram" data-missing="Available after the population report is generated">
+                <figcaption>White matter.</figcaption>
+            </figure>
+            <figure class="fig">
+                <img src="placeholder_gm" alt="GM placement histogram" data-missing="Available after the population report is generated">
+                <figcaption>Gray matter.</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <footer>
+        {{ title }} · DCEPrep {{ commit }} · ROCKETSHIP {{ rocketship_commit }}
+    </footer>
+</main>
+
+<!-- Machine-readable copy of the summary values, read by population_report.py -->
+<script type="application/json" id="dceprep-metrics">{{ metrics_json }}</script>
+
+<script>
+    // Replace images that fail to load with a labelled placeholder
+    document.querySelectorAll('main img').forEach(function (img) {
+        function swap() {
+            var box = document.createElement('div');
+            box.className = 'img-missing';
+            box.textContent = img.dataset.missing || ((img.alt || 'Image') + ': file not found');
+            if (img.classList.contains('overlay')) { img.remove(); return; }
+            var target = img.closest('.compare') || img;
+            target.replaceWith(box);
+        }
+        if (img.complete && img.naturalWidth === 0) { swap(); }
+        else { img.addEventListener('error', swap); }
+    });
+
+    // Highlight the sidebar link for the section in view
+    var links = {};
+    document.querySelectorAll('.sidebar a[href^="#"]').forEach(function (a) {
+        links[a.getAttribute('href').slice(1)] = a;
+    });
+    var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+            if (e.isIntersecting && links[e.target.id]) {
+                Object.values(links).forEach(function (a) { a.classList.remove('active'); });
+                links[e.target.id].classList.add('active');
+            }
         });
-    </script>
+    }, { rootMargin: '-10% 0px -80% 0px' });
+    document.querySelectorAll('section.block[id]').forEach(function (s) { observer.observe(s); });
+</script>
 </body>
 </html>
