@@ -25,7 +25,7 @@ vascular_function produces the following files per subject:
 | File | Description |
 |---|---|
 | `*_desc-AIFfloat_mask.nii` | Continuous probability mask of arterial voxels |
-| `*_desc-AIFtopvoxels_mask.nii` | Thresholded binary mask (top voxels selected) |
+| `*_desc-AIFtopvoxels_mask.nii` | Binary mask of the voxels picked as the AIF (see AIF ROI Selection below) |
 | `*_desc-AIF_resampledcurve.svg` | Plot of the resampled AIF curve |
 | `*_desc-AIF_mask.svg` | Visualization of the AIF mask overlaid on the image |
 
@@ -48,6 +48,24 @@ set `AUTO_AIF_PYTHON` when TensorFlow is installed in a dedicated environment:
 ```bash
 export AUTO_AIF_PYTHON=/path/to/tensorflow-environment/bin/python
 ```
+
+### AIF ROI Selection
+
+DCEPrep passes `--roi_method` to AutoAIF, so vascular_function must be at commit
+1dc5b0e or later. The default, `square_fitness`, takes the five best 3×3 squares on
+a single slice, like a manual AIF ROI, and keeps the one whose curve has the highest
+AIFitness. Set `AUTOAIF_ROI_METHOD` to `square` (the best square) or `top20` (the
+20 highest voxels anywhere, the behavior of older AutoAIF versions) to change it:
+
+```bash
+export AUTOAIF_ROI_METHOD=top20
+```
+
+Ktrans depends strongly on this choice. On one test session `top20` gave about
+twice the Ktrans of `square_fitness`, so keep it fixed within a study.
+
+The Docker image pins vascular_function to a commit (`AUTO_AIF_REF` in the
+`Dockerfile`), so a rebuild picks up AutoAIF changes only when that pin is updated.
 
 In Docker, vascular_function is installed at `/opt/vascular_function` and the pre-trained model weights are mounted at:
 

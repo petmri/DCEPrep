@@ -17,9 +17,12 @@ GIGA_PURGE=0
 TARGET_FLAG=0
 SCRIPT_LOOP_DIR=dceprep/sub-*/ses-*
 USE_PYTHON=0
+DETERMINISTIC=0
+# Seed for the MNI registration under -D; any nonzero integer
+DETERMINISTIC_SEED=1
 
 # options
-while getopts ":d:C:fhl:sST:p" options; do
+while getopts ":d:C:Dfhl:sST:p" options; do
 	case "${options}" in
 		b)
 			EN_BIAS1=1
@@ -45,6 +48,9 @@ while getopts ":d:C:fhl:sST:p" options; do
 			# write command to log file
 			echo "Command: $0 $@" > $LOG_FILE
 			;;
+		D)
+			DETERMINISTIC=1
+			;;
 		f)
 			USE_FREESURFER=1
 			;;
@@ -55,6 +61,7 @@ while getopts ":d:C:fhl:sST:p" options; do
 			echo "If everything goes well, the script will output a case report for each subject and a population report for the entire dataset."
 			echo "-C: enable comparison mode. Specify output directory."
 			echo "-d: specify main data directory containing all subject folders"
+			echo "-D: deterministic mode: the MNI registration runs seeded and single-threaded (~40 s slower per session) so repeat runs give identical output"
 			echo "-f: enable Freesurfer wm parcellation for subregion analysis"
 			echo "-h: display this message"
 			echo "-p: use Python for ROCKETSHIP calls"
@@ -249,8 +256,7 @@ for der_dir in $SCRIPT_LOOP_DIR; do
 		if [ ! -f dce/${PREFIX}_desc-hmc_DCEref.nii.gz ]
 			then
 			# probably a no motion correction run, get 2nd t-slice of DCE
-			# cp dce/${PREFIX}_desc-bfc_DCE.nii.gz dce/${PREFIX}_desc-hmc_DCE.nii.gz
-			fslmerge -n 1 dce/${PREFIX}_desc-hmc_DCEref.nii.gz dce/${PREFIX}_desc-bfc_DCE.nii.gz
+			fslmerge -n 1 dce/${PREFIX}_desc-hmc_DCEref.nii.gz dce/${PREFIX}_desc-bfcz_DCE.nii.gz
 		fi
 	fi
 	if [ ! -f anat/${PREFIX}_label-brain_T1w.nii.gz ]
@@ -397,7 +403,13 @@ python3 "$SCRIPT_PATH/scripts/iNESMA_GPU.py" "$PREFIX" "dce/${PREFIX}_desc-bfcz_
 		# 	--metric MI[ T1_bet.nii.gz,DCE_mc.nii.gz,1,32,Regular,0.25 ] \
 		# 	--convergence [ 1000x500x250x100,1e-6,10 ] --shrink-factors 12x8x4x2 --smoothing-sigmas 4x3x2x1vox
 		# antsRegistrationSyNQuick.sh -d 3 -f anat/${PREFIX}_label-brain_T1w.nii.gz -m dce/${PREFIX}_desc-hmc_DCEref.nii.gz -o dce/${PREFIX}_space-MNI_DCEref -n 8
-		antsRegistrationSyNQuick.sh -d 3 -f $FSLDIR/data/standard/MNI152_T1_1mm_brain.nii.gz -m anat/${PREFIX}_label-brain_T1w.nii.gz -o anat/${PREFIX}_space-MNI_T1w -n 8
+		# -D: ANTs adds up per-thread results in varying order, so one thread and a fixed seed
+		if [ $DETERMINISTIC -eq 1 ]; then
+			mni_reg_args=(-n 1 -e $DETERMINISTIC_SEED)
+		else
+			mni_reg_args=(-n 8)
+		fi
+		antsRegistrationSyNQuick.sh -d 3 -f $FSLDIR/data/standard/MNI152_T1_1mm_brain.nii.gz -m anat/${PREFIX}_label-brain_T1w.nii.gz -o anat/${PREFIX}_space-MNI_T1w "${mni_reg_args[@]}"
 		# antsApplyTransforms -i dce/${PREFIX}_desc-hmc_DCEref.nii.gz -r $FSLDIR/data/standard/MNI152_T1_1mm_brain.nii.gz -t dce/${PREFIX}_space-MNI_DCEref1Warp.nii.gz -t anat/${PREFIX}_space-MNI_T1w0GenericAffine.mat -t [ anat/${PREFIX}_from-T1w_to-DCEref.mat, 1] -o DCE_mc_MNI.nii.gz
 		antsApplyTransforms -i dce/${PREFIX}_desc-hmc_DCEref.nii.gz -r $FSLDIR/data/standard/MNI152_T1_1mm_brain.nii.gz -t anat/${PREFIX}_space-MNI_T1w0GenericAffine.mat -t [ anat/${PREFIX}_from-T1w_to-DCEref.mat, 1] -o dce/${PREFIX}_space-MNI_DCEref.nii.gz
 		# antsRegistration --verbose 1 --dimensionality 3 --float 0 --collapse-output-transforms 1 \

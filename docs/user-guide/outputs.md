@@ -30,7 +30,7 @@ population_report.html             ← at derivatives root
 
 | File | Description |
 |---|---|
-| `dce/sub-##_ses-##_desc-bfcz_DCE.nii.gz` | Final preprocessed DCE: bias-corrected (`b`), z-normalized (`z`) |
+| `dce/sub-##_ses-##_desc-bfcz_DCE.nii.gz` | Final preprocessed DCE, masked to the brain + AIF (ROCKETSHIP input) |
 | `anat/sub-##_ses-##_space-DCEref_T1map.nii` | Quantitative T1 map registered to DCE space |
 | `anat/sub-##_ses-##_space-DCEref_VFA.nii.gz` | VFA image registered to DCE space |
 | `dce/sub-##_ses-##_desc-AIF_T1map.nii.gz` | AIF mask in T1 map space |
@@ -40,7 +40,7 @@ population_report.html             ← at derivatives root
 
 | File | Description |
 |---|---|
-| `dce/sub-##_ses-##_desc-hmc_DCE.nii` | Head-motion-corrected DCE (before bias/z-norm) |
+| `dce/sub-##_ses-##_desc-hmc_DCE.nii` | Head-motion-corrected DCE (before masking) |
 | `anat/sub-##_ses-##_space-DCEref_T1w.nii.gz` | MPRAGE registered to DCE space |
 | `anat/sub-##_ses-##_space-DCEref_T1w.mat` | MPRAGE → DCE affine transform |
 | `anat/sub-##_ses-##_label-WM_mask.nii.gz` | White matter segmentation mask |
@@ -78,7 +78,7 @@ population_report.html             ← at derivatives root
 
 DCEPrep follows BIDS-derivative naming conventions:
 
-- `desc-bfcz` — bias field corrected (`bfc`) + z-normalized (`z`)
+- `desc-bfcz` — on VFAs, bias field corrected (`bfc`) + z-normalized (`z`); on the DCE series the name is kept for ROCKETSHIP, which reads it, but the series is only masked
 - `desc-hmc` — head motion corrected
 - `space-DCEref` — registered to the DCE reference volume
 - `label-WM` — white matter label/mask

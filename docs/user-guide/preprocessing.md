@@ -1,6 +1,6 @@
 # Preprocessing Pipeline
 
-The preprocessing phase is driven by `preprocess_all.sh`. It takes raw BIDS data and produces motion-corrected, bias-corrected, z-normalized images with a T1 map and AIF mask — ready for kinetic modeling.
+The preprocessing phase is driven by `preprocess_all.sh`. It takes raw BIDS data and produces motion-corrected images, bias-corrected and z-normalized VFAs, with a T1 map and AIF mask — ready for kinetic modeling.
 
 ---
 
@@ -18,7 +18,7 @@ The preprocessing phase is driven by `preprocess_all.sh`. It takes raw BIDS data
 
 | Output File | Description |
 |---|---|
-| `dce/sub-##_ses-##_desc-bfcz_DCE.nii.gz` | Bias-corrected, z-normalized DCE series |
+| `dce/sub-##_ses-##_desc-bfcz_DCE.nii.gz` | Brain + AIF masked DCE series (ROCKETSHIP input) |
 | `anat/sub-##_ses-##_space-DCEref_T1map.nii` | T1 map in DCE reference space |
 | `anat/sub-##_ses-##_space-DCEref_VFA.nii.gz` | VFA registered to DCE reference |
 | `dce/sub-##_ses-##_desc-AIF_T1map.nii.gz` | AIF mask (T1map space) |
@@ -169,22 +169,11 @@ The AIF mask is constrained to lie within the brain mask. See [AIF Selection](ai
 
 ---
 
-### Step 13 — DCE Bias Field Correction *(optional, `-b`)*
-**Tool:** FSL `fast`
+### Step 13 — DCE masking
 
-Corrects bias in the DCE series by averaging bias fields estimated from the first frame and 8 evenly spaced temporal samples.
+Once the T1 map is ready, the AIF T1 map is created and the DCE series (motion-corrected with `-m`) is masked to the brain + AIF and written as `desc-bfcz_DCE`, the file ROCKETSHIP reads.
 
-```bash
-fast -t 1 -n 3 -H 0.1 -I 4 -l 20.0 -b --nopve \
-     -o rep_$((rep_interval*i-1)).nii
-```
-
----
-
-### Step 14 — DCE Z-axis Normalization *(optional, `-Z`)*
-**Script:** `DCE_norm.py`
-
-Applies the same double Gaussian z-axis normalization as Step 8, but to the full 4D DCE series. Each temporal frame is normalized independently while preserving temporal dynamics.
+The DCE series is not bias corrected or Z-normalized. ROCKETSHIP converts each voxel's signal to R1 from its ratio to the voxel's own baseline, so any per-voxel scale that is the same at every time point cancels; DCE bias-field correction and Z-slice normalization were removed for that reason (Ktrans and vp were unchanged to float rounding). `-b` and `-Z` apply to the VFAs only.
 
 ---
 

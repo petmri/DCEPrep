@@ -184,9 +184,15 @@ RUN mkdir -p /hd-bet_params/release_2.0.0 \
 # AUTO AIF
 # Its requirements join the single pip resolve below. cupy and TensorRT are left out (not
 # needed for inference; the old filter missed the plain "tensorrt" line).
-ARG AUTO_AIF_REF=main
-RUN git clone --depth 1 --branch "$AUTO_AIF_REF" https://github.com/petmri/vascular_function.git /opt/vascular_function \
-    && grep -viE '^(cupy|tensorrt)' /opt/vascular_function/requirements.txt > /opt/vascular_function/docker-requirements.txt
+# Pinned to a commit so the AIF ROI selection cannot change under a rebuild; it must take
+# --roi_method (1dc5b0e or later). Its requirements.txt floors are the versions it was last
+# tested with, newer than this image's Python 3.10 can install, so only the names are kept.
+ARG AUTO_AIF_REF=1dc5b0ed1f1092243c8a8f6cec9760733cba4a2f
+RUN git init -q /opt/vascular_function \
+    && git -C /opt/vascular_function fetch -q --depth 1 https://github.com/petmri/vascular_function.git "$AUTO_AIF_REF" \
+    && git -C /opt/vascular_function checkout -q FETCH_HEAD \
+    && grep -viE '^(cupy|tensorrt)' /opt/vascular_function/requirements.txt \
+        | sed -E 's/[[<>=!~;].*//' > /opt/vascular_function/docker-requirements.txt
 
 # ROCKETSHIP. install.py builds the .venv used by -p (Python ROCKETSHIP) and copies the Gpufit
 # MATLAB MEX files into external_programs. Gpufit's CUDA runtime is static, so the CUDA 13.2 build
