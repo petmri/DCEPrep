@@ -98,7 +98,14 @@ Large DCE intermediates go to `$DCEPREP_SCRATCH` (default `/tmp` in the containe
 docker build --build-arg MATLAB_RELEASE=R2023a -t dce:local .
 ```
 
-Other build arguments: `ROCKETSHIP_REF` (default `dev`), `AUTO_AIF_REF` (`main`), `GPUFIT_RELEASE` (`v1.5.1`), `FSL_VERSION` (`6.0.7.21`; `fast_gpu` is built against it), `FAST_GPU_VERSION` (`v0.1.0`), `HD_BET_VERSION` (`2.0.1`). A build takes roughly 30–60 minutes.
+Other build arguments: `ROCKETSHIP_REF` (default `dev`), `AUTO_AIF_REF` (`dev`), `GPUFIT_RELEASE` (`v1.5.1`), `FSL_VERSION` (`6.0.7.21`; `fast_gpu` is built against it), `FAST_GPU_VERSION` (`v0.1.0`), `HD_BET_VERSION` (`2.0.1`). A build takes roughly 30–60 minutes.
+
+Each build takes the latest `dev` commit of ROCKETSHIP and vascular_function (AutoAIF). `ROCKETSHIP_REF` and `AUTO_AIF_REF` accept another branch, or a full commit hash to rebuild with a particular version. To see which commits an image has:
+
+```bash
+docker run --rm <image> git -C /opt/ROCKETSHIP/ROCKETSHIP-dev log -1
+docker run --rm <image> git -C /opt/vascular_function log -1
+```
 
 ---
 

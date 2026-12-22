@@ -67,8 +67,13 @@ export AUTOAIF_ROI_METHOD=top20
 Ktrans depends strongly on this choice. On one test session `top20` gave about
 twice the Ktrans of `square_fitness`, so keep it fixed within a study.
 
-The Docker image pins vascular_function to a commit (`AUTO_AIF_REF` in the
-`Dockerfile`), so a rebuild picks up AutoAIF changes only when that pin is updated.
+The Docker image takes the latest vascular_function `dev` commit each time it is built.
+To build with a particular version, pass its full commit hash as
+`--build-arg AUTO_AIF_REF=<commit>`. To see which commit an image has:
+
+```bash
+docker run --rm <image> git -C /opt/vascular_function log -1
+```
 
 In Docker, AutoAIF is installed at `/opt/vascular_function` and the pre-trained model weights are mounted at:
 
