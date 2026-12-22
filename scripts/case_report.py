@@ -312,6 +312,14 @@ if scanner_t1map:
     FA_str = 'none (scanner-calculated T1 map)'
     GPU_T1 = 'T1 map provided by scanner; no VFA fit'
 
+def t1_ms_scale(t1_data):
+    """Factor that converts a T1 map to ms. Scanner maps may be in seconds; ROCKETSHIP tells
+    the two apart the same way (median above 20 means ms)."""
+    positive = t1_data[np.isfinite(t1_data) & (t1_data > 0)]
+    return 1000.0 if positive.size and np.median(positive) <= 20 else 1.0
+
+
+T1_scale = 1.0
 try:
     # T1 map
     # flip T1 map
@@ -319,7 +327,8 @@ try:
     img_data = img.get_fdata()
     img_data = np.flip(img_data, axis=0)
     img_data = np.flip(img_data, axis=1)
-    t1_map_flipped = nib.Nifti1Image(img_data, img.affine, img.header)
+    T1_scale = t1_ms_scale(img_data)
+    t1_map_flipped = nib.Nifti1Image(img_data * T1_scale, img.affine)
     plotting.plot_anat(t1_map_flipped, cmap='gray', vmin=0, vmax=5000, output_file='figures/t1_map.svg', annotate=False, colorbar=False, draw_cross=False, title='T1 map')
 except Exception as e:
     print("Error plotting T1 map")
@@ -336,6 +345,10 @@ try:
 except FileNotFoundError:
     img = nib.load(resolve_nifti_path(f'{source_dir}/dce/{prefix}_DCE.nii.gz'))
     img_data = img.get_fdata()
+    if img_data.shape[:3] != aif_data.shape[:3]:
+        # Preprocessing removed an empty slice, so the raw series no longer matches the AIF
+        img = nib.load(resolve_nifti_path(f'dce/{prefix}_desc-bfcz_DCE.nii.gz'))
+        img_data = img.get_fdata()
 # binarize AIF
 aif_data = np.where(np.isfinite(aif_data) & (aif_data > 0), 1.0, 0.0)
 # mask DCE where AIF is 1
@@ -636,12 +649,12 @@ ktrans_std_gm = np.nanstd(ktrans_gm_data[np.logical_and(ktrans_gm_mask_data > 0,
 
 # get T1 map median wm and gm
 T1_wm = nib.load(resolve_nifti_path(f'anat/{prefix}_space-DCEref_label-WM_T1map.nii.gz'))
-T1_wm_data = T1_wm.get_fdata()
+T1_wm_data = T1_wm.get_fdata() * T1_scale
 T1_wm_median = np.median(T1_wm_data[T1_wm_data > 0])
 T1_wm_std = np.std(T1_wm_data[T1_wm_data > 0])
 
 T1_gm = nib.load(resolve_nifti_path(f'anat/{prefix}_space-DCEref_label-GM_T1map.nii.gz'))
-T1_gm_data = T1_gm.get_fdata()
+T1_gm_data = T1_gm.get_fdata() * T1_scale
 T1_gm_median = np.median(T1_gm_data[T1_gm_data > 0])
 T1_gm_std = np.std(T1_gm_data[T1_gm_data > 0])
 

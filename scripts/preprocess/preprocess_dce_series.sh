@@ -71,6 +71,29 @@ publish_wait() {
 	PUBLISH_PIDS=()
 }
 
+# If the VFA worker's empty-slice cleanup trimmed the DCE-space masks but not image $1 (the raw
+# series is not in dce/, and AutoAIF may write its mask after the cleanup), print the path of a
+# copy with the same slice removed, written to scratch as $2. Otherwise print $1.
+match_trimmed_slices() {
+	local image=$1 copy=$DCE_SCRATCH/$2.nii
+	local slice_file=dce/${PREFIX}_desc-emptyslice.txt
+	local have want
+
+	have=$(fslval "$image" dim3)
+	want=$(fslval "anat/${PREFIX}_${REF_SPACE}_label-brain_mask.nii.gz" dim3)
+	if [ "$have" -eq "$want" ]; then
+		echo "$image"
+		return 0
+	fi
+	[ "$have" -eq $((want + 1)) ] && [ -s "$slice_file" ] || return 1
+
+	fsl_raw fslslice "$image" "$DCE_SCRATCH/$2" >&2 &&
+		rm "$DCE_SCRATCH/$2_slice_$(cat "$slice_file").nii" &&
+		fsl_raw fslmerge -z "$copy" "$DCE_SCRATCH/$2"_slice_*.nii >&2 || return 1
+	rm -f "$DCE_SCRATCH/$2"_slice_*.nii
+	echo "$copy"
+}
+
 should_run_auto_aif() {
 	if [ $USE_AUTO_AIF -eq 1 ] || [ ! -f "dce/${PREFIX}_${AIF_SUFFIX}.nii.gz" ] && [ ! -f "dce/${PREFIX}_${AIF_SUFFIX}.nii" ] && [ ! -f "dce/${PREFIX}_${AIF_TRAINING_SUFFIX}.nii.gz" ]; then
 		return 0
@@ -224,6 +247,10 @@ if [ ! -f "anat/${PREFIX}_${REF_SPACE}_T1map.nii.gz" ]; then
 	mark_worker_failed "dce" "$source_dir VFA/T1 worker reported a ready T1 map that is missing. Skipping timepoint..."
 fi
 
+if ! AIF_MASK_INPUT=$(match_trimmed_slices "$AIF_MASK_INPUT" aif_mask); then
+	mark_worker_failed "dce" "$source_dir AIF mask and brain mask have different numbers of slices. Skipping timepoint..."
+fi
+
 fslmaths anat/${PREFIX}_${REF_SPACE}_T1map.nii.gz -mas "$AIF_MASK_INPUT" dce/${PREFIX}_label-AIF_T1map.nii
 
 fslmaths anat/${PREFIX}_${REF_SPACE}_label-brain_mask.nii.gz -add "$AIF_MASK_INPUT" -thr 1 -bin anat/${PREFIX}_${REF_SPACE}_label-brainAIF_mask.nii.gz
@@ -238,6 +265,9 @@ if [ $EN_MOTION_CORR -eq 1 ]; then
 	fi
 else
 	dce_series=$source_dir/dce/${PREFIX}_DCE.nii.gz
+fi
+if ! dce_series=$(match_trimmed_slices "$dce_series" dce_series); then
+	mark_worker_failed "dce" "$source_dir DCE series and brain mask have different numbers of slices. Skipping timepoint..."
 fi
 
 # ROCKETSHIP fits the brain+AIF-masked series as it is. The DCE series is no longer bias

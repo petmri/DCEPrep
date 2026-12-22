@@ -256,6 +256,8 @@ fi
 	done
 
 	if [ $EMPTY_SLICES -eq 1 ]; then
+		# The DCE worker trims whatever this cleanup cannot reach (see match_trimmed_slices)
+		echo "$problem_slice" > dce/${PREFIX}_desc-emptyslice.txt
 		# The reference no longer waits for motion correction, so the motion-corrected
 		# series may not be in dce/ yet; it must be, to be trimmed with the rest
 		if [ $EN_MOTION_CORR -eq 1 ] && [ $T1_ONLY -eq 0 ]; then

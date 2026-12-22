@@ -1181,7 +1181,8 @@ for entry in successful_timepoints:
         flag = True
         flag_str += "motion"
         save_name += "#MCFLIRT"
-    if entry in population_data.keys() and population_data[entry]['AIFitness'] < AIFITNESS_THRESHOLD:
+    # Written so that an unavailable (NaN) AIFitness is flagged too
+    if entry in population_data.keys() and not population_data[entry]['AIFitness'] >= AIFITNESS_THRESHOLD:
         flag = True
         if flag_str != "":
             flag_str += ", "
@@ -1243,10 +1244,10 @@ for entry in successful_timepoints:
 
 try:
     AIFitness_values = [float(population_data[entry]["AIFitness"]) for entry in population_data]
-    AIFitness_mean = np.mean(AIFitness_values)
-    AIFitness_median = np.median(AIFitness_values)
-    AIFitness_std = np.std(AIFitness_values)
-    AIFitness_5th_percentile = np.percentile(AIFitness_values, 5)
+    AIFitness_mean = np.nanmean(AIFitness_values)
+    AIFitness_median = np.nanmedian(AIFitness_values)
+    AIFitness_std = np.nanstd(AIFitness_values)
+    AIFitness_5th_percentile = np.nanpercentile(AIFitness_values, 5)
 except Exception as e:
     print("AIFitness issue.", e)
     AIFitness_mean = -1
@@ -1284,11 +1285,11 @@ aif_mmol_mean_exclude, aif_mmol_median_exclude, aif_mmol_std_exclude, aif_mmol_5
 )
 
 try:
-    T1_wm_mean = np.mean([population_data[entry]["T1_wm_median"] for entry in population_data])
-    T1_wm_median = np.median([population_data[entry]["T1_wm_median"] for entry in population_data])
-    T1_wm_std = np.std([population_data[entry]["T1_wm_median"] for entry in population_data])
-    T1_wm_5th_percentile = np.percentile([population_data[entry]["T1_wm_median"] for entry in population_data], 5)
-    T1_wm_95th_percentile = np.percentile([population_data[entry]["T1_wm_median"] for entry in population_data], 95)
+    T1_wm_mean = np.nanmean([population_data[entry]["T1_wm_median"] for entry in population_data])
+    T1_wm_median = np.nanmedian([population_data[entry]["T1_wm_median"] for entry in population_data])
+    T1_wm_std = np.nanstd([population_data[entry]["T1_wm_median"] for entry in population_data])
+    T1_wm_5th_percentile = np.nanpercentile([population_data[entry]["T1_wm_median"] for entry in population_data], 5)
+    T1_wm_95th_percentile = np.nanpercentile([population_data[entry]["T1_wm_median"] for entry in population_data], 95)
 except Exception as e:
     print(e)
     T1_wm_mean = -1
@@ -1304,11 +1305,11 @@ T1_wm_mean_exclude, T1_wm_median_exclude, T1_wm_std_exclude, T1_wm_5th_percentil
 )
 
 try:
-    T1_gm_mean = np.mean([population_data[entry]["T1_gm_median"] for entry in population_data])
-    T1_gm_median = np.median([population_data[entry]["T1_gm_median"] for entry in population_data])
-    T1_gm_std = np.std([population_data[entry]["T1_gm_median"] for entry in population_data])
-    T1_gm_5th_percentile = np.percentile([population_data[entry]["T1_gm_median"] for entry in population_data], 5)
-    T1_gm_95th_percentile = np.percentile([population_data[entry]["T1_gm_median"] for entry in population_data], 95)
+    T1_gm_mean = np.nanmean([population_data[entry]["T1_gm_median"] for entry in population_data])
+    T1_gm_median = np.nanmedian([population_data[entry]["T1_gm_median"] for entry in population_data])
+    T1_gm_std = np.nanstd([population_data[entry]["T1_gm_median"] for entry in population_data])
+    T1_gm_5th_percentile = np.nanpercentile([population_data[entry]["T1_gm_median"] for entry in population_data], 5)
+    T1_gm_95th_percentile = np.nanpercentile([population_data[entry]["T1_gm_median"] for entry in population_data], 95)
 except Exception as e:
     print(e)
     T1_gm_mean = -1
@@ -1324,11 +1325,11 @@ T1_gm_mean_exclude, T1_gm_median_exclude, T1_gm_std_exclude, T1_gm_5th_percentil
 )
 
 try:
-    T1_blood_mean = np.mean([population_data[entry]["T1_blood"] for entry in population_data])
-    T1_blood_median = np.median([population_data[entry]["T1_blood"] for entry in population_data])
-    T1_blood_std = np.std([population_data[entry]["T1_blood"] for entry in population_data])
-    T1_blood_5th_percentile = np.percentile([population_data[entry]["T1_blood"] for entry in population_data], 5)
-    T1_blood_95th_percentile = np.percentile([population_data[entry]["T1_blood"] for entry in population_data], 95)
+    T1_blood_mean = np.nanmean([population_data[entry]["T1_blood"] for entry in population_data])
+    T1_blood_median = np.nanmedian([population_data[entry]["T1_blood"] for entry in population_data])
+    T1_blood_std = np.nanstd([population_data[entry]["T1_blood"] for entry in population_data])
+    T1_blood_5th_percentile = np.nanpercentile([population_data[entry]["T1_blood"] for entry in population_data], 5)
+    T1_blood_95th_percentile = np.nanpercentile([population_data[entry]["T1_blood"] for entry in population_data], 95)
 except Exception as e:
     print(e)
     T1_blood_mean = -1

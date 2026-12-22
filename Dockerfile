@@ -5,13 +5,14 @@
 # cannot go stale. To rebuild an older image, pass the commit's full hash.
 # Its own stage, so that a new commit only redoes the final copy, and the pip install only if
 # its requirements changed. cupy and TensorRT are left out (not needed for inference), and only
-# the package names are kept: the version floors are newer than this image's Python 3.10 can install.
+# the names and extras (tensorflow[and-cuda]) are kept: the version floors are newer than this
+# image's Python 3.10 can install.
 FROM busybox:1.37 AS auto_aif
 ARG AUTO_AIF_REF=dev
 ADD --keep-git-dir=true https://github.com/petmri/vascular_function.git#${AUTO_AIF_REF} /vascular_function
 RUN grep -q -- --roi_method /vascular_function/main_vif.py \
     && grep -viE '^(cupy|tensorrt)' /vascular_function/requirements.txt \
-        | sed -E 's/[[<>=!~;].*//' > /requirements.txt
+        | sed -E 's/[<>=!~;].*//' > /requirements.txt
 
 # cannot do 24.04 because of freesurfer (libc6 << 2.36)
 FROM nvidia/cuda:13.0.0-cudnn-devel-ubuntu22.04 AS base

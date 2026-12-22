@@ -15,7 +15,7 @@
         --panel: #ffffff;
         --ink: #1d232b;
         --muted: #5f6b7a;
-        --faint: #8a95a3;
+        --faint: #606c7b;
         --rule: #e1e5ea;
         --accent: #1f4e79;
         --accent-soft: #e8eff6;
@@ -237,10 +237,11 @@
         align-items: start;
     }
 
-    /* Base image with an overlay stacked on top; hover hides the overlay */
+    /* Base image with an overlay stacked on top; hover or keyboard focus hides the overlay */
     .compare { display: grid; cursor: crosshair; max-width: 900px; margin: 0 auto; }
     .compare img { grid-area: 1 / 1; width: 100%; height: auto; transition: opacity 0.35s ease; }
-    .compare:hover img.overlay { opacity: 0; }
+    .compare:hover img.overlay, .compare:focus-visible img.overlay { opacity: 0; }
+    .compare:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
     .img-missing {
         display: flex;
@@ -365,10 +366,10 @@
 
     <section class="block" id="T1w_masks">
         <h2>T1w segmentation and brain mask</h2>
-        <p class="lede">Native T1w space. Hover an image to hide the mask and see the underlying T1w.</p>
+        <p class="lede">Native T1w space. Hover over an image, or Tab to it, to hide the mask and see the underlying T1w.</p>
         {% for f in mask_figures %}
         <figure class="fig">
-            <div class="compare">
+            <div class="compare" tabindex="0" role="group" aria-label="{{ f.caption }} over T1w. The overlay is hidden while this is focused.">
                 <img src="{{ T1w }}" alt="T1w">
                 <img class="overlay" src="{{ f.src }}" alt="{{ f.caption }}">
             </div>
@@ -533,9 +534,9 @@
     {% if freesurfer %}
     <section class="block" id="wmparc">
         <h2>wmparc registration</h2>
-        <p class="lede">FreeSurfer wmparc labels on the DCE reference. Hover to hide the labels.</p>
+        <p class="lede">FreeSurfer wmparc labels on the DCE reference. Hover over the image, or Tab to it, to hide the labels.</p>
         <figure class="fig dark">
-            <div class="compare">
+            <div class="compare" tabindex="0" role="group" aria-label="wmparc labels over DCE reference. The overlay is hidden while this is focused.">
                 <img src="{{ DCEref }}" alt="DCE reference">
                 <img class="overlay" src="{{ wmparc_overlay }}" alt="wmparc overlay">
             </div>
@@ -573,7 +574,13 @@
             var box = document.createElement('div');
             box.className = 'img-missing';
             box.textContent = img.dataset.missing || ((img.alt || 'Image') + ': file not found');
-            if (img.classList.contains('overlay')) { img.remove(); return; }
+            // Keep the base image, but say that its overlay is missing
+            if (img.classList.contains('overlay')) {
+                box.textContent = 'Overlay missing: ' + box.textContent;
+                img.closest('.compare').after(box);
+                img.remove();
+                return;
+            }
             var target = img.closest('.compare') || img;
             target.replaceWith(box);
         }
