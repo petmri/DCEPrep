@@ -71,6 +71,29 @@ publish_wait() {
 	PUBLISH_PIDS=()
 }
 
+# If the VFA worker's empty-slice cleanup trimmed the DCE-space masks but not image $1 (the raw
+# series is not in dce/, and AutoAIF may write its mask after the cleanup), print the path of a
+# copy with the same slice removed, written to scratch as $2. Otherwise print $1.
+match_trimmed_slices() {
+	local image=$1 copy=$DCE_SCRATCH/$2.nii
+	local slice_file=dce/${PREFIX}_desc-emptyslice.txt
+	local have want
+
+	have=$(fslval "$image" dim3)
+	want=$(fslval "anat/${PREFIX}_${REF_SPACE}_label-brain_mask.nii.gz" dim3)
+	if [ "$have" -eq "$want" ]; then
+		echo "$image"
+		return 0
+	fi
+	[ "$have" -eq $((want + 1)) ] && [ -s "$slice_file" ] || return 1
+
+	fsl_raw fslslice "$image" "$DCE_SCRATCH/$2" >&2 &&
+		rm "$DCE_SCRATCH/$2_slice_$(cat "$slice_file").nii" &&
+		fsl_raw fslmerge -z "$copy" "$DCE_SCRATCH/$2"_slice_*.nii >&2 || return 1
+	rm -f "$DCE_SCRATCH/$2"_slice_*.nii
+	echo "$copy"
+}
+
 should_run_auto_aif() {
 	if [ $USE_AUTO_AIF -eq 1 ] || [ ! -f "dce/${PREFIX}_${AIF_SUFFIX}.nii.gz" ] && [ ! -f "dce/${PREFIX}_${AIF_SUFFIX}.nii" ] && [ ! -f "dce/${PREFIX}_${AIF_TRAINING_SUFFIX}.nii.gz" ]; then
 		return 0
@@ -91,14 +114,8 @@ run_auto_aif_inference() {
 	"$AUTO_AIF_PYTHON" $AUTO_AIF_PATH/main_vif.py --mode inference --input_path "$auto_aif_input" --save_output_path $PWD/dce \
 		--model_weight_path $AUTOAIF_WEIGHT_PATH \
 		--model_name $AUTOAIF_MODEL \
+		--roi_method "$AUTOAIF_ROI_METHOD" \
 		--save_image 1 &> dce/${PREFIX}_desc-autoaif.log
-}
-
-# FAST on one extracted repetition in scratch; writes rep_<rep>_bias.nii there
-DCE_FAST() {
-	local rep=$1
-	export FSLOUTPUTTYPE=NIFTI
-	run_fast -t 1 -n 3 -H 0.1 -I 4 -l 20.0 -b --nopve -o "$DCE_SCRATCH/rep_${rep}.nii"
 }
 
 log_worker "$source_dir DCE worker started."
@@ -216,68 +233,9 @@ if [ ! -f "$AIF_MASK_INPUT" ]; then
 	mark_worker_failed "dce" "$source_dir Missing AIF mask for DCE masking. Skipping timepoint..."
 fi
 
-fslmaths anat/${PREFIX}_${REF_SPACE}_label-brain_mask.nii.gz -add "$AIF_MASK_INPUT" -thr 1 -bin anat/${PREFIX}_${REF_SPACE}_label-brainAIF_mask.nii.gz
-
-if [ $EN_MOTION_CORR -eq 1 ]; then
-	dce_series=$DCE_HMC
-	# If the VFA worker's empty-slice cleanup has since trimmed dce/ (it rewrites
-	# every dce/*.nii*), use that copy so the series matches the trimmed masks
-	if [ "$DCE_HMC" != "dce/${HMC_NAME}.nii.gz" ] && \
-		[ "$(fslval "dce/${HMC_NAME}.nii.gz" dim3)" != "$(fslval "$DCE_HMC" dim3)" ]; then
-		dce_series=dce/${HMC_NAME}.nii.gz
-	fi
-else
-	dce_series=$source_dir/dce/${PREFIX}_DCE.nii.gz
-fi
-AIF_INCLUDED=$DCE_SCRATCH/${PREFIX}_desc-AIFincluded_DCE.nii
-fsl_raw fslmaths "$dce_series" -mas anat/${PREFIX}_${REF_SPACE}_label-brainAIF_mask.nii.gz "$AIF_INCLUDED"
-publish_async "$AIF_INCLUDED" "dce/${PREFIX}_desc-AIFincluded_DCE.nii.gz"
-
-DCE_BFC=$DCE_SCRATCH/${PREFIX}_desc-bfc_DCE.nii
-if [ $EN_BIAS1 -eq 1 ]; then
-	if [ ! -f "dce/${PREFIX}_desc-bfc_DCE.nii.gz" ]; then
-		set_worker_step "dce" "DCE bias correction (FAST)"
-		reps=$(fslnvols "$AIF_INCLUDED")
-		rep_interval=$((reps / 8))
-		rep_interval=$(echo "scale=0; ($rep_interval + 0.5) / 1" | bc -l)
-		rep_list=(0)
-		for i in {1..8}; do
-			rep_list+=($((rep_interval*i-1)))
-		done
-		fast_pids=()
-		for rep in "${rep_list[@]}"; do
-			fsl_raw fslmerge -n "$rep" "$DCE_SCRATCH/rep_${rep}.nii" "$AIF_INCLUDED"
-			start_background_job DCE_FAST "$rep"
-			fast_pids+=($!)
-		done
-		# Wait for the FAST jobs only, not the background gzips
-		for pid in "${fast_pids[@]}"; do
-			wait "$pid"
-		done
-		# Same glob order as before (rep_0, rep_15, ..., rep_7), so the same volume order
-		fsl_raw fslmerge -t "$DCE_SCRATCH/dyn_bias.nii" "$DCE_SCRATCH"/rep_*_bias.nii
-		fsl_raw fslmaths "$DCE_SCRATCH/dyn_bias.nii" -Tmean "$DCE_SCRATCH/mean_dyn_bias_map.nii"
-		fsl_raw fslmaths "$AIF_INCLUDED" -div "$DCE_SCRATCH/mean_dyn_bias_map.nii" "$DCE_BFC"
-		publish_async "$DCE_SCRATCH/dyn_bias.nii" "dce/${PREFIX}_desc-biases_DCE.nii.gz"
-		publish_async "$DCE_SCRATCH/mean_dyn_bias_map.nii" "dce/${PREFIX}_desc-meanbias_DCE.nii.gz"
-		publish_async "$DCE_BFC" "dce/${PREFIX}_desc-bfc_DCE.nii.gz"
-	else
-		DCE_BFC=dce/${PREFIX}_desc-bfc_DCE.nii.gz
-	fi
-else
-	cp "$AIF_INCLUDED" "$DCE_BFC"
-	publish_async "$DCE_BFC" "dce/${PREFIX}_desc-bfc_DCE.nii.gz"
-fi
-
+# The T1 map is ready only after the VFA worker's empty-slice cleanup, so the masks and
+# the dce/ files it may trim are final from here on
 set_worker_step "dce" "waiting for T1 worker"
-wait_for_file "$WORKER_STATUS_DIR/vfa_t1.wm_vfa.ready" "$WORKER_WAIT_TIMEOUT_SECONDS" "vfa_t1.failed"
-wait_status=$?
-if [ $wait_status -eq 1 ]; then
-	mark_worker_failed "dce" "$source_dir Timed out waiting for WM-masked VFA outputs. Skipping timepoint..."
-elif [ $wait_status -eq 2 ]; then
-	mark_worker_failed "dce" "$source_dir VFA/T1 worker failed before WM-masked VFA outputs were ready. Skipping timepoint..."
-fi
-
 wait_for_file "$WORKER_STATUS_DIR/vfa_t1.t1map.ready" "$WORKER_WAIT_TIMEOUT_SECONDS" "vfa_t1.failed"
 wait_status=$?
 if [ $wait_status -eq 1 ]; then
@@ -289,44 +247,42 @@ if [ ! -f "anat/${PREFIX}_${REF_SPACE}_T1map.nii.gz" ]; then
 	mark_worker_failed "dce" "$source_dir VFA/T1 worker reported a ready T1 map that is missing. Skipping timepoint..."
 fi
 
+if ! AIF_MASK_INPUT=$(match_trimmed_slices "$AIF_MASK_INPUT" aif_mask); then
+	mark_worker_failed "dce" "$source_dir AIF mask and brain mask have different numbers of slices. Skipping timepoint..."
+fi
+
 fslmaths anat/${PREFIX}_${REF_SPACE}_T1map.nii.gz -mas "$AIF_MASK_INPUT" dce/${PREFIX}_label-AIF_T1map.nii
 
-if [ $EN_BIAS1 -eq 1 ] && [ "${T1MAP_PROVIDED:-0}" -eq 0 ]; then
-	vfa_dyn_paths=()
-	for vfa_dyn_path in anat/${PREFIX}_flip-*_${REF_SPACE}_label-WM_VFA.nii.gz; do
-		vfa_dyn_paths+=("$vfa_dyn_path")
-	done
-	last_vfa_index=$((${#vfa_dyn_paths[@]} - 1))
-	if [ $last_vfa_index -lt 0 ]; then
-		mark_worker_failed "dce" "$source_dir Missing WM-masked VFA outputs for DCE masking. Skipping timepoint..."
-	fi
-	fsl_raw fslmaths "$DCE_BFC" -mas "${vfa_dyn_paths[$last_vfa_index]}" "$DCE_SCRATCH/${PREFIX}_label-WM_DCE.nii"
-else
-	fsl_raw fslmaths "$source_dir/dce/${PREFIX}_DCE.nii.gz" -mas anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz "$DCE_SCRATCH/${PREFIX}_label-WM_DCE.nii"
-fi
-publish_async "$DCE_SCRATCH/${PREFIX}_label-WM_DCE.nii" "dce/${PREFIX}_label-WM_DCE.nii.gz"
+fslmaths anat/${PREFIX}_${REF_SPACE}_label-brain_mask.nii.gz -add "$AIF_MASK_INPUT" -thr 1 -bin anat/${PREFIX}_${REF_SPACE}_label-brainAIF_mask.nii.gz
 
-# DCE_norm.py reads *desc-bfc_DCE.nii[.gz] and *label-WM_DCE.nii[.gz] from the directory
-# it is given and writes *desc-bfcz_DCE.nii next to them
-DCE_BFCZ=$DCE_SCRATCH/${PREFIX}_desc-bfcz_DCE.nii
-if [ $EN_Z_NORM -eq 1 ]; then
-	set_worker_step "dce" "DCE Z-normalization"
-	[ "$DCE_BFC" = "$DCE_SCRATCH/${PREFIX}_desc-bfc_DCE.nii" ] || ln -s "$PWD/$DCE_BFC" "$DCE_SCRATCH/"
-	if ! python3 "$SCRIPT_PATH/scripts/DCE_norm.py" "$DCE_SCRATCH" "$SUBJECT_TP_PATH"; then
-		mark_worker_failed "dce" "$source_dir DCE Z-normalization (DCE_norm.py) failed."
+if [ $EN_MOTION_CORR -eq 1 ]; then
+	dce_series=$DCE_HMC
+	# If the VFA worker's empty-slice cleanup trimmed dce/ (it rewrites every dce/*.nii*),
+	# use that copy so the series matches the trimmed masks
+	if [ "$DCE_HMC" != "dce/${HMC_NAME}.nii.gz" ] && \
+		[ "$(fslval "dce/${HMC_NAME}.nii.gz" dim3)" != "$(fslval "$DCE_HMC" dim3)" ]; then
+		dce_series=dce/${HMC_NAME}.nii.gz
 	fi
-elif [[ "$DCE_BFC" == *.gz ]]; then
-	gzip -dc "$DCE_BFC" > "$DCE_BFCZ"
 else
-	cp "$DCE_BFC" "$DCE_BFCZ"
+	dce_series=$source_dir/dce/${PREFIX}_DCE.nii.gz
 fi
-if [ -f "$DCE_BFCZ" ]; then
-	publish_async "$DCE_BFCZ" "dce/${PREFIX}_desc-bfcz_DCE.nii.gz"
+if ! dce_series=$(match_trimmed_slices "$dce_series" dce_series); then
+	mark_worker_failed "dce" "$source_dir DCE series and brain mask have different numbers of slices. Skipping timepoint..."
 fi
+
+# ROCKETSHIP fits the brain+AIF-masked series as it is. The DCE series is no longer bias
+# corrected or Z-slice normalized: both only scaled each voxel by a factor that is the same
+# at every time point, which cancels in ROCKETSHIP's S(t)/S(baseline) conversion to R1, so
+# Ktrans and vp came out the same (checked to float rounding). -b and -Z still apply to the
+# VFAs. The file keeps the desc-bfcz name that ROCKETSHIP's script_preferences.txt, DCE_all.sh
+# and the reports look for.
+DCE_MASKED=$DCE_SCRATCH/${PREFIX}_desc-bfcz_DCE.nii
+fsl_raw fslmaths "$dce_series" -mas anat/${PREFIX}_${REF_SPACE}_label-brainAIF_mask.nii.gz "$DCE_MASKED"
+publish_async "$DCE_MASKED" "dce/${PREFIX}_desc-bfcz_DCE.nii.gz"
 publish_wait
 
 if [ ! -f "dce/${PREFIX}_desc-bfcz_DCE.nii.gz" ]; then
-	mark_worker_failed "dce" "$source_dir Missing normalized DCE file."
+	mark_worker_failed "dce" "$source_dir Missing masked DCE file."
 fi
 
 log_worker "$source_dir DCE worker complete."

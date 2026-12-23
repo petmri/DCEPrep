@@ -65,10 +65,15 @@ T1_FAST() {
 
 brain_extract() {
 	local structural_img=$1
+	local hd_bet=("$HD_BET_COMMAND")
+	# -D: the same HD-BET, with cuDNN's run-time choice of algorithms turned off
+	if [ -n "${HD_BET_PYTHON:-}" ]; then
+		hd_bet=("$HD_BET_PYTHON" "$SCRIPT_PATH/scripts/hd_bet_deterministic.py")
+	fi
 	if command -v nvidia-smi &> /dev/null && nvidia-smi &> /dev/null; then
-		"$HD_BET_COMMAND" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" --save_bet_mask
+		"${hd_bet[@]}" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" --save_bet_mask
 	else
-		"$HD_BET_COMMAND" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" -device cpu --save_bet_mask
+		"${hd_bet[@]}" -i "$structural_img" -o "anat/${PREFIX}_label-brain.nii.gz" -device cpu --save_bet_mask
 	fi
 	if [ ! -f "anat/${PREFIX}_label-brain_bet.nii.gz" ] || [ ! -f "anat/${PREFIX}_label-brain.nii.gz" ]; then
 		mark_worker_failed "vfa_t1" "$source_dir HD-BET did not create expected output files. Skipping timepoint..."
@@ -190,7 +195,6 @@ if [ $T1MAP_PROVIDED -eq 1 ]; then
 	fi
 	antsApplyTransforms -i anat/${PREFIX}_label-WM_mask.nii.gz -r "$DCE_REF_VOL" -t "$structural_to_DCEref" -o anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz
 	fslmaths anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz -thr 0.9 -bin anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz
-	mark_worker_ready "vfa_t1.wm_vfa"
 
 	if [ ! -f "anat/${PREFIX}_from-T1map_to-DCEref.mat" ]; then
 		set_worker_step "vfa_t1" "scanner T1 map registration"
@@ -252,6 +256,8 @@ fi
 	done
 
 	if [ $EMPTY_SLICES -eq 1 ]; then
+		# The DCE worker trims whatever this cleanup cannot reach (see match_trimmed_slices)
+		echo "$problem_slice" > dce/${PREFIX}_desc-emptyslice.txt
 		# The reference no longer waits for motion correction, so the motion-corrected
 		# series may not be in dce/ yet; it must be, to be trimmed with the rest
 		if [ $EN_MOTION_CORR -eq 1 ] && [ $T1_ONLY -eq 0 ]; then
@@ -316,7 +322,6 @@ fi
 			fslmaths anat/${PREFIX}_${vfa}_${REF_SPACE}_label-brain_VFA.nii.gz -mas anat/${PREFIX}_${REF_SPACE}_label-WM_mask.nii.gz anat/${PREFIX}_${vfa}_${REF_SPACE}_label-WM_VFA.nii.gz
 		done
 	fi
-	mark_worker_ready "vfa_t1.wm_vfa"
 
 	if [ $EN_Z_NORM -eq 1 ]; then
 		set_worker_step "vfa_t1" "VFA Z-normalization"

@@ -1,7 +1,21 @@
 # syntax=docker/dockerfile:1
 
+# AutoAIF (petmri/vascular_function), latest commit of AUTO_AIF_REF; must take --roi_method
+# (1dc5b0e or later). ADD looks the ref up on every build, so unlike a cached "git clone" it
+# cannot go stale. To rebuild an older image, pass the commit's full hash.
+# Its own stage, so that a new commit only redoes the final copy, and the pip install only if
+# its requirements changed. cupy and TensorRT are left out (not needed for inference), and only
+# the names and extras (tensorflow[and-cuda]) are kept: the version floors are newer than this
+# image's Python 3.10 can install.
+FROM busybox:1.37 AS auto_aif
+ARG AUTO_AIF_REF=dev
+ADD --keep-git-dir=true https://github.com/petmri/vascular_function.git#${AUTO_AIF_REF} /vascular_function
+RUN grep -q -- --roi_method /vascular_function/main_vif.py \
+    && grep -viE '^(cupy|tensorrt)' /vascular_function/requirements.txt \
+        | sed -E 's/[<>=!~;].*//' > /requirements.txt
+
 # cannot do 24.04 because of freesurfer (libc6 << 2.36)
-FROM nvidia/cuda:13.0.0-cudnn-devel-ubuntu22.04
+FROM nvidia/cuda:13.0.0-cudnn-devel-ubuntu22.04 AS base
 
 ENV DEBIAN_FRONTEND="noninteractive" \
     LANG="en_US.UTF-8" \
@@ -81,6 +95,24 @@ RUN apt-get update && \
                     libxkbcommon-x11-0 \
                     libxss1 && \
     apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+# ROCKETSHIP, latest commit of ROCKETSHIP_REF (looked up on every build, as for AutoAIF above).
+# Its own stage, so that a new commit does not reinstall MATLAB, and all MATLAB releases share it.
+# install.py builds the .venv used by -p (Python ROCKETSHIP) and copies the Gpufit MATLAB MEX files
+# into external_programs. The .venv holds absolute paths, so the final image must use the same path.
+# Gpufit's CUDA runtime is static, so the CUDA 13.2 build needs only a driver with CUDA 13 support
+# at run time. The dummy --matlab-cmd skips the MATLAB probe, which would need a licence.
+FROM base AS rocketship
+ARG ROCKETSHIP_REF=dev
+ARG GPUFIT_RELEASE=v1.5.1
+ADD --keep-git-dir=true https://github.com/petmri/ROCKETSHIP.git#${ROCKETSHIP_REF} /opt/ROCKETSHIP/ROCKETSHIP-dev
+RUN cd /opt/ROCKETSHIP/ROCKETSHIP-dev \
+    && python3 install.py --no-gui --release-tag "$GPUFIT_RELEASE" --asset-id linux-x64-cuda13.2 \
+        --matlab-cmd /nonexistent/matlab \
+    && test -f external_programs/GpufitConstrainedMex.mexa64 \
+    && rm -rf /root/.cache/pip
+
+FROM base
 
 # Simulate SetUpFreeSurfer.sh
 ENV FSL_DIR="/opt/fsl" \
@@ -181,29 +213,6 @@ RUN mkdir -p /hd-bet_params/release_2.0.0 \
     && unzip /hd-bet_params/release_v1.5.0.zip -d /hd-bet_params/release_2.0.0 \
     && rm /hd-bet_params/release_v1.5.0.zip && chmod -R 777 /hd-bet_params/release_2.0.0
 
-# AUTO AIF
-# Its requirements join the single pip resolve below. cupy and TensorRT are left out (not
-# needed for inference; the old filter missed the plain "tensorrt" line).
-ARG AUTO_AIF_REF=main
-RUN git clone --depth 1 --branch "$AUTO_AIF_REF" https://github.com/petmri/vascular_function.git /opt/vascular_function \
-    && grep -viE '^(cupy|tensorrt)' /opt/vascular_function/requirements.txt > /opt/vascular_function/docker-requirements.txt
-
-# ROCKETSHIP. install.py builds the .venv used by -p (Python ROCKETSHIP) and copies the Gpufit
-# MATLAB MEX files into external_programs. Gpufit's CUDA runtime is static, so the CUDA 13.2 build
-# needs only a driver with CUDA 13 support at run time. It runs before MATLAB is installed (and
-# with a dummy --matlab-cmd) so it skips the MATLAB probe, which would need a licence.
-ARG ROCKETSHIP_REF=dev
-ARG GPUFIT_RELEASE=v1.5.1
-ENV ROCKETSHIP_PATH="/opt/ROCKETSHIP/ROCKETSHIP-dev"
-ENV GPUFIT_PATH="$ROCKETSHIP_PATH/external_programs" \
-    GPUFIT_M_PATH="$ROCKETSHIP_PATH/external_programs"
-RUN git clone --depth 1 --branch "$ROCKETSHIP_REF" https://github.com/petmri/ROCKETSHIP.git "$ROCKETSHIP_PATH" \
-    && cd "$ROCKETSHIP_PATH" \
-    && python3 install.py --no-gui --release-tag "$GPUFIT_RELEASE" --asset-id linux-x64-cuda13.2 \
-        --matlab-cmd /nonexistent/matlab \
-    && test -f "$GPUFIT_PATH/GpufitConstrainedMex.mexa64" \
-    && rm -rf /root/.cache/pip
-
 # MATLAB
 # Install patched glibc - See https://github.com/mathworks/build-glibc-bz-19329-patch
 # Note: base-dependencies.txt includes libcrypt-dev and linux-libc-dev to enable installation of patched -dev packages
@@ -263,9 +272,10 @@ RUN adduser --shell /bin/bash --disabled-password --gecos "" matlab \
 # CUDA 13 support (numba's built-in CUDA target stops at CUDA 12).
 ARG HD_BET_VERSION=2.0.1
 COPY requirements.txt /opt/DCEPrep/requirements.txt
+COPY --from=auto_aif /requirements.txt /opt/auto-aif-requirements.txt
 RUN python3 -m pip install --no-cache-dir \
         -r /opt/DCEPrep/requirements.txt \
-        -r /opt/vascular_function/docker-requirements.txt \
+        -r /opt/auto-aif-requirements.txt \
         "hd-bet==${HD_BET_VERSION}" \
         "numba-cuda[cu13]" \
     && hd_bet_paths=$(python3 -c "import importlib.util as u; print(u.find_spec('HD_BET.paths').origin)") \
@@ -275,6 +285,12 @@ RUN python3 -m pip install --no-cache-dir \
 # Writable by whatever --user the container runs as
 ENV MPLCONFIGDIR="/tmp/matplotlib" \
     NUMBA_CACHE_DIR="/tmp/numba_cache"
+
+ENV ROCKETSHIP_PATH="/opt/ROCKETSHIP/ROCKETSHIP-dev"
+ENV GPUFIT_PATH="$ROCKETSHIP_PATH/external_programs" \
+    GPUFIT_M_PATH="$ROCKETSHIP_PATH/external_programs"
+COPY --from=rocketship /opt/ROCKETSHIP /opt/ROCKETSHIP
+COPY --from=auto_aif /vascular_function /opt/vascular_function
 
 WORKDIR /opt/DCEPrep
 COPY . .

@@ -20,8 +20,7 @@ Quick-reference summary of all steps in both pipeline phases.
 | 10 | T1 map generation | ROCKETSHIP / MATLAB | — (always runs) |
 | 11 | Apply MPRAGE → DCE transform to brain mask | ANTs `antsApplyTransforms` | — (always runs) |
 | 12 | AIF selection | `AutoAIF` neural network | `-A` |
-| 13 | DCE bias field correction | FSL `fast` | `-b` |
-| 14 | DCE z-axis normalization | `DCE_norm.py` | `-Z` |
+| 13 | DCE brain + AIF masking | FSL `fslmaths` | — (always runs) |
 
 ---
 
@@ -50,3 +49,25 @@ Quick-reference summary of all steps in both pipeline phases.
 | ROCKETSHIP | 1.2 | Steps 10, 1 |
 | FreeSurfer | 6.0 | Step 2a |
 | Numba/CUDA | 13 | Step 0 |
+
+## Reproducible Runs
+
+By default, running the pipeline twice on the same data does not give identical
+output. On one test session, whole-brain Ktrans medians varied by about 6% and vp
+medians by about 10% between runs. Four steps cause this; every other step (FAST,
+VFA normalization, motion correction, and the ROCKETSHIP T1 and Ktrans fits) gives
+identical output for identical input.
+
+| Step | Why it varies | Effect |
+|---|---|---|
+| ANTs rigid registrations (T1w and VFAs to DCE) | The MI metric samples points at random, seeded from the clock, and per-thread results are added up in varying order | Most of the variation: the registered VFAs, and so the T1 map, change every run |
+| HD-BET | nnU-Net lets cuDNN choose convolution algorithms at run time | A few mask voxels, which grow through the WM mask and VFA normalization into about 1% of Ktrans |
+| AutoAIF | TensorFlow lets cuDNN choose convolution algorithms at run time | Round-off-level differences in the AIF probability map |
+| MNI registration (`DCE_all.sh`) | Multithreaded ANTs SyN | MNI-space maps only |
+
+Pass `-D` to both `preprocess_all.sh` and `DCE_all.sh` to make repeat runs identical.
+It fixes the ANTs seed and runs ANTs on one thread, and runs HD-BET
+(`scripts/hd_bet_deterministic.py`) and AutoAIF with deterministic cuDNN settings.
+Preprocessing takes the same time; the MNI registration takes about 40 s longer per
+session. Results are identical only between runs on the same hardware and software
+versions.

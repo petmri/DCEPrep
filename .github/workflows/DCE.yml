@@ -14,6 +14,7 @@ jobs:
     runs-on: self-hosted
     env:
       ROCKETSHIP_PATH: ${{ github.workspace }}/ROCKETSHIP
+      AUTO_AIF_PATH: ${{ github.workspace }}/vascular_function
 
     steps:
     - name: Checkout
@@ -27,6 +28,14 @@ jobs:
         path: ROCKETSHIP
         clean: true
         fetch-depth: 0
+
+    # dev, not the default branch: main does not have --roi_method yet
+    - name: Checkout vascular_function repo (AutoAIF)
+      uses: actions/checkout@v7
+      with:
+        repository: petmri/vascular_function
+        ref: dev
+        path: vascular_function
 
     - name: Set up ROCKETSHIP venv
       working-directory: ROCKETSHIP
@@ -75,6 +84,7 @@ jobs:
     runs-on: self-hosted
     env:
       ROCKETSHIP_PATH: ${{ github.workspace }}/ROCKETSHIP
+      AUTO_AIF_PATH: ${{ github.workspace }}/vascular_function
 
     steps:
     - name: Checkout
@@ -86,6 +96,14 @@ jobs:
         repository: petmri/ROCKETSHIP
         ref: dev
         path: ROCKETSHIP
+
+    # dev, not the default branch: main does not have --roi_method yet
+    - name: Checkout vascular_function repo (AutoAIF)
+      uses: actions/checkout@v7
+      with:
+        repository: petmri/vascular_function
+        ref: dev
+        path: vascular_function
 
     - name: Set up ROCKETSHIP venv
       working-directory: ROCKETSHIP

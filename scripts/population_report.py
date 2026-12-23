@@ -19,7 +19,8 @@ REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file_
 if REPO_DIR not in sys.path:
     sys.path.insert(0, REPO_DIR)
 
-from utils.constants import KTRANS_MIN_THRESHOLD
+from utils.case_report_metrics import read_case_report_metrics
+from utils.constants import AIFITNESS_THRESHOLD, KTRANS_MIN_THRESHOLD
 from utils.nifti import first_existing_nifti_path
 from utils.run_metadata import resolve_dce_report_metadata
 
@@ -399,29 +400,19 @@ def get_case_stats(subject_id, timepoint):
                 filename = os.path.join(dceprep_dir, subject_id, timepoint, f"reports/{subject_id}_{timepoint}_desc-casereport.html")
                 if os.path.exists(filename):
                     try:
-                        with open(filename, "r") as f:
-                            lines = f.readlines()
-                            for i, line in enumerate(lines):
-                                if "T1 wm median:" in line:
-                                    T1_wm_median = float(line.split(":")[-1].strip()[:-5])
-                                if "T1 gm median:" in line:
-                                    T1_gm_median = float(line.split(":")[-1].strip()[:-5])
-                                if "Blood T1: " in line:
-                                    T1_blood = float(line.split(":")[-1].strip()[:-6])
-                                if "Median wm Ktrans" in line:
-                                    Ktrans_wm_median = float(line.split()[-1][:-5])
-                                if "Median gm Ktrans" in line:
-                                    Ktrans_gm_median = float(line.split()[-1][:-5])
-                                if "AIFitness" in line:
-                                    AIFitness = line.split(":")[-1].strip()[:-4]
-                                    AIFitness = float(AIFitness)
-                                    AIFitness = round(AIFitness, 4)
-                                if Ktrans_wm_median > 5:
-                                    if subject_id + "_" + timepoint not in Ktrans_wm_outliers:
-                                        Ktrans_wm_outliers.append(subject_id + "_" + timepoint)
-                                if Ktrans_gm_median > 5:
-                                    if subject_id + "_" + timepoint not in Ktrans_gm_outliers:
-                                        Ktrans_gm_outliers.append(subject_id + "_" + timepoint)
+                        report_metrics = read_case_report_metrics(filename)
+                        T1_wm_median = report_metrics['T1_wm_median']
+                        T1_gm_median = report_metrics['T1_gm_median']
+                        T1_blood = report_metrics['T1_blood']
+                        Ktrans_wm_median = report_metrics['Ktrans_wm_median']
+                        Ktrans_gm_median = report_metrics['Ktrans_gm_median']
+                        AIFitness = report_metrics['AIFitness']
+                        if Ktrans_wm_median > 5:
+                            if subject_id + "_" + timepoint not in Ktrans_wm_outliers:
+                                Ktrans_wm_outliers.append(subject_id + "_" + timepoint)
+                        if Ktrans_gm_median > 5:
+                            if subject_id + "_" + timepoint not in Ktrans_gm_outliers:
+                                Ktrans_gm_outliers.append(subject_id + "_" + timepoint)
                     except Exception as e:
                         print("Error reading " + filename)
                         print(e)
@@ -1179,7 +1170,6 @@ with ThreadPoolExecutor() as executor:
 flagged_cases = []
 flagged_links = []
 MOTION_THRESHOLD = 3.8
-AIFITNESS_THRESHOLD = 59
 for entry in successful_timepoints:
     flag_str = ""
     subject = entry.split('/')[0]
@@ -1191,7 +1181,8 @@ for entry in successful_timepoints:
         flag = True
         flag_str += "motion"
         save_name += "#MCFLIRT"
-    if entry in population_data.keys() and population_data[entry]['AIFitness'] < AIFITNESS_THRESHOLD:
+    # Written so that an unavailable (NaN) AIFitness is flagged too
+    if entry in population_data.keys() and not population_data[entry]['AIFitness'] >= AIFITNESS_THRESHOLD:
         flag = True
         if flag_str != "":
             flag_str += ", "
@@ -1253,10 +1244,10 @@ for entry in successful_timepoints:
 
 try:
     AIFitness_values = [float(population_data[entry]["AIFitness"]) for entry in population_data]
-    AIFitness_mean = np.mean(AIFitness_values)
-    AIFitness_median = np.median(AIFitness_values)
-    AIFitness_std = np.std(AIFitness_values)
-    AIFitness_5th_percentile = np.percentile(AIFitness_values, 5)
+    AIFitness_mean = np.nanmean(AIFitness_values)
+    AIFitness_median = np.nanmedian(AIFitness_values)
+    AIFitness_std = np.nanstd(AIFitness_values)
+    AIFitness_5th_percentile = np.nanpercentile(AIFitness_values, 5)
 except Exception as e:
     print("AIFitness issue.", e)
     AIFitness_mean = -1
@@ -1294,11 +1285,11 @@ aif_mmol_mean_exclude, aif_mmol_median_exclude, aif_mmol_std_exclude, aif_mmol_5
 )
 
 try:
-    T1_wm_mean = np.mean([population_data[entry]["T1_wm_median"] for entry in population_data])
-    T1_wm_median = np.median([population_data[entry]["T1_wm_median"] for entry in population_data])
-    T1_wm_std = np.std([population_data[entry]["T1_wm_median"] for entry in population_data])
-    T1_wm_5th_percentile = np.percentile([population_data[entry]["T1_wm_median"] for entry in population_data], 5)
-    T1_wm_95th_percentile = np.percentile([population_data[entry]["T1_wm_median"] for entry in population_data], 95)
+    T1_wm_mean = np.nanmean([population_data[entry]["T1_wm_median"] for entry in population_data])
+    T1_wm_median = np.nanmedian([population_data[entry]["T1_wm_median"] for entry in population_data])
+    T1_wm_std = np.nanstd([population_data[entry]["T1_wm_median"] for entry in population_data])
+    T1_wm_5th_percentile = np.nanpercentile([population_data[entry]["T1_wm_median"] for entry in population_data], 5)
+    T1_wm_95th_percentile = np.nanpercentile([population_data[entry]["T1_wm_median"] for entry in population_data], 95)
 except Exception as e:
     print(e)
     T1_wm_mean = -1
@@ -1314,11 +1305,11 @@ T1_wm_mean_exclude, T1_wm_median_exclude, T1_wm_std_exclude, T1_wm_5th_percentil
 )
 
 try:
-    T1_gm_mean = np.mean([population_data[entry]["T1_gm_median"] for entry in population_data])
-    T1_gm_median = np.median([population_data[entry]["T1_gm_median"] for entry in population_data])
-    T1_gm_std = np.std([population_data[entry]["T1_gm_median"] for entry in population_data])
-    T1_gm_5th_percentile = np.percentile([population_data[entry]["T1_gm_median"] for entry in population_data], 5)
-    T1_gm_95th_percentile = np.percentile([population_data[entry]["T1_gm_median"] for entry in population_data], 95)
+    T1_gm_mean = np.nanmean([population_data[entry]["T1_gm_median"] for entry in population_data])
+    T1_gm_median = np.nanmedian([population_data[entry]["T1_gm_median"] for entry in population_data])
+    T1_gm_std = np.nanstd([population_data[entry]["T1_gm_median"] for entry in population_data])
+    T1_gm_5th_percentile = np.nanpercentile([population_data[entry]["T1_gm_median"] for entry in population_data], 5)
+    T1_gm_95th_percentile = np.nanpercentile([population_data[entry]["T1_gm_median"] for entry in population_data], 95)
 except Exception as e:
     print(e)
     T1_gm_mean = -1
@@ -1334,11 +1325,11 @@ T1_gm_mean_exclude, T1_gm_median_exclude, T1_gm_std_exclude, T1_gm_5th_percentil
 )
 
 try:
-    T1_blood_mean = np.mean([population_data[entry]["T1_blood"] for entry in population_data])
-    T1_blood_median = np.median([population_data[entry]["T1_blood"] for entry in population_data])
-    T1_blood_std = np.std([population_data[entry]["T1_blood"] for entry in population_data])
-    T1_blood_5th_percentile = np.percentile([population_data[entry]["T1_blood"] for entry in population_data], 5)
-    T1_blood_95th_percentile = np.percentile([population_data[entry]["T1_blood"] for entry in population_data], 95)
+    T1_blood_mean = np.nanmean([population_data[entry]["T1_blood"] for entry in population_data])
+    T1_blood_median = np.nanmedian([population_data[entry]["T1_blood"] for entry in population_data])
+    T1_blood_std = np.nanstd([population_data[entry]["T1_blood"] for entry in population_data])
+    T1_blood_5th_percentile = np.nanpercentile([population_data[entry]["T1_blood"] for entry in population_data], 5)
+    T1_blood_95th_percentile = np.nanpercentile([population_data[entry]["T1_blood"] for entry in population_data], 95)
 except Exception as e:
     print(e)
     T1_blood_mean = -1

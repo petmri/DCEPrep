@@ -41,8 +41,8 @@ The container starts with DCEPrep's working directory as the current directory a
 | Flag | What it does |
 |---|---|
 | `-d /data/rawdata` | Path to your BIDS rawdata folder (required) |
-| `-b` | Bias field correction |
-| `-Z` | Z-axis slice normalization |
+| `-b` | VFA bias field correction |
+| `-Z` | VFA z-axis slice normalization |
 | `-m` | Head motion correction |
 
 For a first run on new data, add `-c` to start with a clean derivatives folder:

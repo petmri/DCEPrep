@@ -10,6 +10,9 @@ EN_MOTION_CORR=0
 T1_ONLY=0
 USE_AUTO_AIF=0
 USE_PYTHON=0
+DETERMINISTIC=0
+# Seed for ANTs' random metric sampling under -D; any nonzero integer
+DETERMINISTIC_SEED=1
 AIF_SUFFIX="label-AIF_mask"
 AIF_TRAINING_SUFFIX="label-AIF_desc-training_mask"
 SKIP_IF_SUCCESS=0
@@ -17,6 +20,8 @@ SCRIPT_LOOP_DIRS=sub-*/ses-*
 # Default (docker/files/model_weight_huber1.h5 in this repo) is set once SCRIPT_PATH is known
 AUTOAIF_WEIGHT_PATH="${AUTOAIF_WEIGHT_PATH:-}"
 AUTOAIF_MODEL="best"
+# How AutoAIF picks the AIF voxels from its mask map: square_fitness, square or top20
+AUTOAIF_ROI_METHOD="${AUTOAIF_ROI_METHOD:-square_fitness}"
 HD_BET_COMMAND="${HD_BET_COMMAND:-hd-bet}"
 AUTO_AIF_PYTHON="${AUTO_AIF_PYTHON:-python3}"
 MAX_PARALLEL_JOBS=0
@@ -35,7 +40,7 @@ session_ran=0
 session_start=0
 
 # options
-while getopts ":d:bBa:A:ZfhcC:j:mM:sS:tl:w:p" options; do
+while getopts ":d:bBa:A:DZfhcC:j:mM:sS:tl:w:p" options; do
 	case "${options}" in
 		a)
 			AIF_SUFFIX=${OPTARG}
@@ -92,16 +97,20 @@ while getopts ":d:bBa:A:ZfhcC:j:mM:sS:tl:w:p" options; do
 			# write command to log file
 			echo "Command: $0 $@" > $LOG_FILE
 			;;
+		D)
+			DETERMINISTIC=1
+			;;
 		h)
 			echo "This script runs through all subject folders of a specified main data directory, preprocessing every folder ending in '_timepoint'."
 			echo "The output is the DCE input, which are the corrected dynamic images, brain mask, T1 maps."
 			echo "-a: specify AIF suffix (default is 'label-AIF_mask'). .nii.gz will be appended to the suffix."
 			echo "-A: enable AutoAIF with argument A (All automatic), M (Manual if available), or T (Manual + Training if available)"
-			echo "-b: enable first round of bias field corrections"
+			echo "-b: enable first round of bias field corrections (VFA only; DCE bias correction cancels in ROCKETSHIP and was removed)"
 			echo "-B: enable second round of bias field corrections, post-Z-norm if enabled"
 			echo "-c: clean case's derivative folder prior to processing, ensures \"fresh\" runs but cannot use skips"
 			echo "-C [name]: enable comparison mode, which will output all files to the specified directory within each timepoint"
 			echo "-d [dir_path]: specify BIDS compliant data directory containing all subject folders (sub-*/ses-*/anat|dce/*.nii|*.json)"
+			echo "-D: deterministic mode: repeat runs on the same data give identical output (seeded, single-threaded ANTs registration; deterministic HD-BET and AutoAIF GPU settings)"
 			echo "-h: display this message"
 			echo "-j [count]: limit concurrent VFA registration and FAST jobs (default is unlimited)"
 			echo "-m: enable motion correction"
@@ -111,7 +120,7 @@ while getopts ":d:bBa:A:ZfhcC:j:mM:sS:tl:w:p" options; do
 			echo "-w [path]: specify the path to the AutoAIF weights file"
 			echo "-M [model]: specify the AutoAIF model name (default is 'best')"
 			echo "-p: Use Python for ROCKETSHIP calls"
-			echo "-Z: enable Z-slice normalization"
+			echo "-Z: enable VFA Z-slice normalization (DCE Z-normalization cancels in ROCKETSHIP and was removed)"
 			exit 0
 			;;
 		l)
@@ -235,12 +244,40 @@ if ! wait "$hd_bet_check_pid"; then
 	exit 1
 fi
 
+# The Python interpreter behind the HD-BET launcher, from its #! line
+resolve_hd_bet_python() {
+	local launcher shebang words
+	launcher=$(command -v "$HD_BET_COMMAND") || return 1
+	IFS= read -r shebang < "$launcher" && [[ "$shebang" == '#!'* ]] || return 1
+	read -r -a words <<< "${shebang#\#!}"
+	"${words[@]}" -c 'import sys, HD_BET.entry_point; print(sys.executable)' 2> /dev/null
+}
+
+HD_BET_PYTHON=
+if [ $DETERMINISTIC -eq 1 ]; then
+	# ANTs samples its MI metric at random (seeded from the clock) and adds up per-thread
+	# results in varying order; TensorFlow (AutoAIF) and nnU-Net (HD-BET) let cuDNN pick
+	# convolution algorithms at run time. Each of these changes the T1 map, and so Ktrans,
+	# between runs on the same data. One ANTs thread costs ~1 s per rigid registration.
+	export ANTS_RANDOM_SEED=$DETERMINISTIC_SEED ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1
+	export TF_DETERMINISTIC_OPS=1 CUBLAS_WORKSPACE_CONFIG=:4096:8
+	if ! HD_BET_PYTHON=$(resolve_hd_bet_python); then
+		HD_BET_PYTHON=
+		echo "WARNING: -D cannot find the Python behind '$HD_BET_COMMAND', so HD-BET runs as is and its brain masks may differ by a few voxels between runs." >&2
+	fi
+fi
+
 if [ $USE_AUTO_AIF -eq 1 ]; then
 	# Absolute, since the workers run from each session directory
 	AUTOAIF_WEIGHT_PATH=$(realpath -m "${AUTOAIF_WEIGHT_PATH:-$SCRIPT_PATH/docker/files/model_weight_huber1.h5}")
 	resolve_tool_path AUTO_AIF_PATH "${AUTO_AIF_PATH:-}" "main_vif.py" "/opt/vascular_function"
 	if [ -z "$AUTO_AIF_PATH" ]; then
 		echo "ERROR: Unable to locate AutoAIF. Set AUTO_AIF_PATH to the directory containing main_vif.py." >&2
+		exit 1
+	fi
+	# Older vascular_function picked the top 20 voxels with no way to choose, and fails on the flag
+	if ! grep -q -- "--roi_method" "$AUTO_AIF_PATH/main_vif.py"; then
+		echo "ERROR: AutoAIF at '$AUTO_AIF_PATH' is too old to take --roi_method. Update vascular_function to commit 1dc5b0e or later." >&2
 		exit 1
 	fi
 	if ! wait "$tensorflow_check_pid"; then
@@ -519,8 +556,8 @@ for source_dir in $DATA_DIR/$SCRIPT_LOOP_DIRS; do
 	mkdir -p "$WORKER_STATUS_DIR"
 	export source_dir DATA_DIR DERIV_DIR LOG_FILE SUBJECT SESSION PREFIX SUBJECT_TP_PATH SCRIPT_PATH
 	export T1MAP_PROVIDED EN_MOTION_CORR EN_BIAS1 EN_BIAS2 EN_Z_NORM USE_AUTO_AIF USE_PYTHON T1_ONLY
-	export AIF_SUFFIX AIF_TRAINING_SUFFIX HD_BET_COMMAND AUTO_AIF_PYTHON AUTO_AIF_PATH
-	export AUTOAIF_WEIGHT_PATH AUTOAIF_MODEL ROCKETSHIP_PATH GPUFIT_PATH GPUFIT_M_PATH
+	export AIF_SUFFIX AIF_TRAINING_SUFFIX HD_BET_COMMAND HD_BET_PYTHON AUTO_AIF_PYTHON AUTO_AIF_PATH
+	export AUTOAIF_WEIGHT_PATH AUTOAIF_MODEL AUTOAIF_ROI_METHOD ROCKETSHIP_PATH GPUFIT_PATH GPUFIT_M_PATH
 	export MAX_PARALLEL_JOBS WORKER_STATUS_DIR WORKER_WAIT_TIMEOUT_SECONDS
 	session_start=$SECONDS
 	session_ran=1
