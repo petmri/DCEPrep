@@ -19,7 +19,7 @@ derivatives/
         └── [comparison_name]/     ← if using -C flag
             ├── anat/
             └── dce/
-population_report.html             ← at derivatives root
+reports/[comparison_name]/population_report*.html   ← at derivatives root
 ```
 
 ---
@@ -62,7 +62,10 @@ population_report.html             ← at derivatives root
 | File | Description |
 |---|---|
 | `case_report.html` | Per-case QC report (self-contained HTML with embedded images) |
-| `population_report.html` | Population-level summary (outliers, group stats, spreadsheet export) |
+| `population_report*.html` | Population-level summary of included sessions (group stats, outliers, session table) |
+| `population_report_exclude*.html` | The same summary for sessions excluded by automatic QC or by hand |
+| `population_data*.js`, `population_index.js` | Numbers and run list used by the report's **Compare with** dropdown |
+| `comparisons/compare_*.html` | Two runs side by side (see [Comparison Mode](../how-to/comparison-mode.md)) |
 
 ### QC figures
 
@@ -111,7 +114,7 @@ The population report generates a `.xlsx` spreadsheet in the derivatives root co
 ### File location
 
 ```
-derivatives/spreadsheets/dataset_ktrans_YYYY-MM-DD.xlsx
+derivatives/spreadsheets/[comparison_name]/dataset_ktrans*_YYYY-MM-DD.xlsx
 ```
 
 ### Sheets
@@ -119,7 +122,7 @@ derivatives/spreadsheets/dataset_ktrans_YYYY-MM-DD.xlsx
 | Sheet | Contents |
 |---|---|
 | **Success** | All cases that completed processing and passed automated QC |
-| **Pre-Exclude** | Cases auto-flagged for excessive motion (> 3.8 mm displacement) or low AIFitness (< 59) |
+| **Pre-Exclude** | Cases auto-flagged for excessive motion (> 3.8 mm displacement) or low AIFitness (< 59), and cases excluded by hand in the study workbook |
 | **Fail** | Cases that failed processing (missing files, wmparc errors, etc.) |
 | **Missing** | Cases expected but not found in the derivatives |
 
@@ -138,7 +141,7 @@ The spreadsheet contains the following column groups:
 | **T1** | T1_blood, T1_wm_median, T1_gm_median |
 | **Ktrans** | Ktrans_wm_median, Ktrans_gm_median, plus per-region medians (Hippo, PhG, Putamen, Pallidum, Thalamus, Caudate, Amygdala, Entorhinal cortex, Fusiform gyrus cortex/WM, Insula WM, Superior/Inferior temporal cortex, Posterior cingulate cortex, Medial temporal cortex) |
 | **Vp** | Per-region Vp medians (same regions as Ktrans) |
-| **Volume** | Per-region volumes in mm³ (same regions) |
+| **Volume** | Per-region volumes in mm³ (same regions). Cortical regions use FreeSurfer gray matter volume |
 | **Cortical thickness** | Per-region average and std thickness from FreeSurfer aparc (34 regions, bilateral average) |
 
 The Pre-Exclude and Fail sheets include an additional **Reason** column at the beginning.
