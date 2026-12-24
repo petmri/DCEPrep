@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+{% set status_pill = {'included': 'ok', 'excluded': 'warn', 'failed': 'fail', 'no raw data': 'fail'} %}
+{% macro session(entry, link) %}{% if link %}<a href="{{ link }}">{{ entry }}</a>{% else %}{{ entry }}{% endif %}{% endmacro %}
+{% macro paired_table(rows) %}
+<div class="table-scroll">
+<table class="data">
+    <thead>
+        <tr><th></th><th class="num">{{ names[0] }}<br><span class="unit">median</span></th><th class="num">{{ names[1] }}<br><span class="unit">median</span></th><th class="num">Mean<br>difference</th><th class="num">%</th><th class="num">95% CI of the<br>mean difference</th><th class="num">95% limits<br>of agreement</th><th class="num">r</th><th class="num">Sessions</th></tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+        <tr>
+            <th>{{ r.label }}{% if r.unit %} <span class="unit">{{ r.unit }}</span>{% endif %}</th>
+            {% for name in ['a', 'b', 'difference', 'percent', 'interval', 'agreement', 'r'] %}
+            <td class="num" style="white-space: nowrap;">{{ r[name] or '–' }}</td>
+            {% endfor %}
+            <td class="num">{{ r.n }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endmacro %}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+{% include 'report_style.css' %}
+
+{% include 'report_tables.css' %}
+    figure.fig > img { max-height: none; }
+    table.data th.run { text-align: center; border-left: 1px solid var(--rule); }
+</style>
+</head>
+<body>
+
+<nav class="sidebar" aria-label="Report sections">
+    <div class="brand">
+        <div class="tool">DCEPrep comparison</div>
+        <div class="case">{{ names[0] }}<br>vs {{ names[1] }}</div>
+    </div>
+    <a href="#Summary">Summary</a>
+    <a href="#Status">Status changes</a>
+    {% if shared %}
+    <div class="group">Same sessions</div>
+    {% for key, title, rows in paired %}
+    <a href="#{{ key }}">{{ title.split(' (')[0] }}</a>
+    {% endfor %}
+    <a href="#Largest">Largest changes</a>
+    {% endif %}
+    <div class="group">All included sessions</div>
+    <a href="#Cohorts">Cohort statistics</a>
+</nav>
+
+<main>
+    <header class="report-head">
+        <div>
+            <div class="eyebrow">DCE-MRI run comparison</div>
+            <h1>{{ names[0] }} <span style="color: var(--faint); font-weight: 400;">vs</span> {{ names[1] }}</h1>
+        </div>
+        <div class="generated">Generated {{ date }}</div>
+    </header>
+
+    <section class="block" id="Summary">
+        <h2>Summary</h2>
+        <p class="lede">Differences are {{ names[1] }} minus {{ names[0] }}.
+        {% if shared %}They use only the {{ shared }} sessions included in both runs.{% else %}No session is included in both runs, so only the cohort statistics can be compared.{% endif %}</p>
+        {% if shared %}
+        <div class="metrics">
+            <div class="metric">
+                <div class="label">Included in both runs</div>
+                <div class="value">{{ shared }}</div>
+                <div class="sub">sessions</div>
+            </div>
+            {% for r in headline %}
+            <div class="metric">
+                <div class="label">{{ r.label }}, mean difference</div>
+                {% if r.n %}
+                <div class="value">{{ r.difference }}<span class="unit">{{ r.unit }}</span></div>
+                <div class="sub">{% if r.percent %}{{ r.percent }}%{% endif %}{% if r.interval %}, 95% CI {{ r.interval }}{% endif %}</div>
+                {% else %}
+                <div class="value na">not available</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            <div class="metric{% if status_changes %} flag{% endif %}">
+                <div class="label">Changed status</div>
+                <div class="value">{{ status_changes | length }}</div>
+                <div class="sub">sessions, e.g. included to excluded</div>
+            </div>
+        </div>
+        {% endif %}
+        <table class="data" style="max-width: 760px;">
+            <thead><tr><th>Sessions</th><th class="num">{{ names[0] }}</th><th class="num">{{ names[1] }}</th></tr></thead>
+            <tbody>
+            {% for c in counts %}
+                <tr><th>{{ c.label | capitalize }}</th><td class="num">{{ c.runs[0] }}</td><td class="num">{{ c.runs[1] }}</td></tr>
+            {% endfor %}
+                <tr><th>Source</th>{% for file in files %}<td class="num unit">{{ file }}</td>{% endfor %}</tr>
+            </tbody>
+        </table>
+        {% if settings %}
+        <h3>Acquisition values that differ</h3>
+        <p class="lede">These come from the same scans, so a difference here means the two runs read or used different settings.</p>
+        <table class="data" style="max-width: 760px;">
+            <thead><tr><th></th><th class="num">Sessions</th><th>First example</th></tr></thead>
+            <tbody>
+            {% for s in settings %}
+                <tr><th>{{ s.label }}</th><td class="num">{{ s.n }}</td><td>{{ s.example }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </section>
+
+    <section class="block" id="Status">
+        <h2>Status changes</h2>
+        {% if status_changes %}
+        <p class="lede">Sessions that were included, excluded or failed in one run but not in the other.</p>
+        <div class="session-table">
+        <table class="data">
+            <thead><tr><th>Session</th><th>{{ names[0] }}</th><th>{{ names[1] }}</th></tr></thead>
+            <tbody>
+            {% for s in status_changes %}
+                <tr>
+                    <td style="white-space: nowrap;">{{ s.entry }}</td>
+                    {% for run in s.runs %}
+                    <td>{% if run.link %}<a href="{{ run.link }}">{% endif %}<span class="pill {{ status_pill.get(run.status, '') }}">{{ run.status | capitalize }}</span>{% if run.link %}</a>{% endif %} {{ run.reason }}</td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <p class="lede" style="margin: 0;">Every session has the same status in both runs.</p>
+        {% endif %}
+    </section>
+
+    {% if shared %}
+    <div class="part-title">Same sessions in both runs</div>
+
+    {% for key, title, rows in paired %}
+    <section class="block" id="{{ key }}">
+        <h2>{{ title }}</h2>
+        {% if loop.first %}
+        <p class="lede">Session by session, {{ names[1] }} minus {{ names[0] }}. Percentages are relative to the {{ names[0] }} mean. Limits of agreement are the range expected for 95% of single sessions. Confidence intervals treat sessions as independent, so repeat visits make them slightly too narrow, and they are not corrected for multiple comparisons.</p>
+        {% endif %}
+        {{ paired_table(rows) }}
+        {% if key == 'Tissue' %}
+        {% for tissue, label in [('wm', 'White matter'), ('gm', 'Gray matter')] if figures['agreement_' ~ tissue] %}
+        <h3>{{ label }} K<sup>trans</sup></h3>
+        <figure class="fig">
+            <img src="{{ figures['agreement_' ~ tissue] }}" alt="{{ label }} K-trans agreement between runs">
+            <figcaption>Median K<sup>trans</sup> per session, {{ ktrans_unit }}.</figcaption>
+        </figure>
+        {% endfor %}
+        {% elif key == 'RegionalKtrans' and figures.percent %}
+        <figure class="fig">
+            <img src="{{ figures.percent }}" alt="Percent difference in K-trans by region">
+            <figcaption>Mean difference and its 95% confidence interval.</figcaption>
+        </figure>
+        {% endif %}
+    </section>
+    {% endfor %}
+
+    <section class="block" id="Largest">
+        <h2>Largest changes</h2>
+        {% if largest %}
+        <p class="lede">The sessions whose gray matter K<sup>trans</sup> changed most, in {{ ktrans_unit }}. Values open the case report of that run.</p>
+        <div class="table-scroll">
+        <table class="data" style="max-width: 760px;">
+            <thead><tr><th>Session</th><th class="num">{{ names[0] }}</th><th class="num">{{ names[1] }}</th><th class="num">Gray matter<br>difference</th><th class="num">White matter<br>difference</th></tr></thead>
+            <tbody>
+            {% for s in largest %}
+                <tr><td>{{ s.entry }}</td><td class="num">{{ session(s.a, s.links[0]) }}</td><td class="num">{{ session(s.b, s.links[1]) }}</td><td class="num">{{ s.gm }}</td><td class="num">{{ s.wm or '–' }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <p class="lede" style="margin: 0;">Gray matter K<sup>trans</sup> is identical in every shared session.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <div class="part-title">All included sessions</div>
+
+    <section class="block" id="Cohorts">
+        <h2>Cohort statistics</h2>
+        <p class="lede">Each run's own included sessions, as in its population report. The two groups may contain different sessions, so part of any difference can come from who was included.</p>
+        {% if figures.regions %}
+        <figure class="fig">
+            <img src="{{ figures.regions }}" alt="Regional K-trans in both runs">
+            <figcaption>Cohort median and interquartile range of the session medians.</figcaption>
+        </figure>
+        {% endif %}
+        {% for title, rows in cohort %}
+        <h3>{{ title }}</h3>
+        <div class="table-scroll">
+        <table class="data">
+            <thead>
+                <tr><th></th>{% for name in names %}<th class="run" colspan="4">{{ name }}</th>{% endfor %}</tr>
+                <tr><th></th>{% for name in names %}<th class="num">Median</th><th class="num">Mean</th><th class="num">SD</th><th class="num">Sessions</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+            {% for r in rows %}
+                <tr>
+                    <th>{{ r.label }}{% if r.unit %} <span class="unit">{{ r.unit }}</span>{% endif %}</th>
+                    {% for run in r.runs %}<td class="num">{{ run.median or '–' }}</td><td class="num">{{ run.mean or '–' }}</td><td class="num">{{ run.sd or '–' }}</td><td class="num">{{ run.n }}</td>{% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% endfor %}
+    </section>
+
+    <footer>{{ title }} · {{ files | join(' · ') }}</footer>
+</main>
+
+<script>
+{% include 'report_script.js' %}
+</script>
+</body>
+</html>

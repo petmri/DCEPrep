@@ -63,7 +63,7 @@ BIDS Input
 - `-s` flag skips stages where outputs already exist (resume-safe)
 - `-C [name]` comparison mode runs pipeline variants into separate output directories
 - `-T [path]` targets a specific subject/session instead of batch processing
-- `population_report.py` uses `ThreadPoolExecutor` for concurrent report generation
+- `population_report.py` uses `ThreadPoolExecutor` to read sessions concurrently
 
 ## Python Modules
 
@@ -73,14 +73,19 @@ BIDS Input
 | `ktrans_analysis.py` | Slice-by-slice Ktrans statistics per tissue (WM, GM, CSF) |
 | `ktrans_report.py` | Visualization: AIF curves, motion displacement, DCE temporal plots |
 | `case_report.py` | Per-subject HTML report (Jinja2 + nilearn + CairoSVG) |
-| `population_report.py` | Cohort-level HTML/PDF report with outlier tracking across 19 tissue regions |
+| `population_report.py` | Cohort-level HTML reports (included and excluded sessions), spreadsheet and QC PDFs |
+| `compare_reports.py` | Compares two `dataset_ktrans*.xlsx` spreadsheets (e.g. two `-C` runs) in one HTML page |
+| `utils/population_cases.py` | Reads one session for the population report and decides included/excluded/failed |
+| `utils/population_data.py` | Statistics and `.js` data files behind the population report's "Compare with" dropdown |
+| `utils/population_figures.py` | Population report figures |
+| `utils/freesurfer_stats.py` | The 15 FreeSurfer regions (`REGIONS`) and the readers for their volumes and thickness |
 | `aif_metric.py` | 8 AIF quality metrics; `quality_ultimate()` is the composite score |
 | `iNESMA_GPU.py` | CUDA kernel for non-local neighborhood smoothing |
 | `max_disp.py` | FSL mcflirt displacement magnitude calculation |
 | `sort_dicom.py` | DICOM archiving/conversion (USC-PPG study, hard-coded paths) |
-| `utils/constants.py` | Shared constants (`KTRANS_MIN_THRESHOLD = 1e-5`) |
+| `utils/constants.py` | Shared constants (Ktrans minimum, AIFitness, motion and outlier thresholds) |
 
-Templates for HTML reports: `template.html` (case), `population_template.html` (cohort).
+Templates for HTML reports: `template.html` (case), `population_template.html` (cohort), `compare_template.html` (two runs). All include `report_style.css` and `report_script.js`; the last two also include `report_tables.css`. `population_compare.js` is the cohort report's "Compare with" dropdown.
 
 ## External Dependencies
 
