@@ -1,352 +1,318 @@
-<html>
+<!DOCTYPE html>
+{% macro kv(rows) %}
+{% for r in rows %}
+<tr><th>{{ r.label }}</th>{% if r.value is none %}<td class="missing">{{ r.note }}</td>{% else %}<td>{{ r.value }}{% if r.unit %}<span class="unit">{{ r.unit }}</span>{% endif %}</td>{% endif %}</tr>
+{% endfor %}
+{% endmacro %}
+{# A number the "Compare with" dropdown can compare. `better`: 'up' or 'down' if one direction is an improvement #}
+{% macro num(key, value, digits, better='') %}
+{% if value is none or value is undefined %}–{% else %}<span data-key="{{ key }}" data-value="{{ value }}" data-digits="{{ digits }}"{% if better %} data-better="{{ better }}"{% endif %}>{{ '%.*f' | format(digits, value) }}</span>{% endif %}
+{% endmacro %}
+{% macro stats(rows, outliers=false) %}
+<div class="table-scroll">
+<table class="data">
+    <thead>
+        <tr><th></th><th class="num">Mean</th><th class="num">Median</th><th class="num">SD</th><th class="num">5th %</th><th class="num">95th %</th><th class="num">Sessions</th>{% if outliers %}<th>Above {{ outlier_threshold }}</th>{% endif %}</tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+        <tr>
+            <th>{{ r.label }}{% if r.unit %} <span class="unit">{{ r.unit }}</span>{% endif %}</th>
+            {% for name in ['mean', 'median', 'sd', 'p5', 'p95'] %}
+            <td class="num">{{ num('stat|' ~ r.key ~ '|' ~ name, r[name], r.digits, '' if name == 'sd' else r.better) }}</td>
+            {% endfor %}
+            <td class="num">{{ num('stat|' ~ r.key ~ '|n', r.n, 0) }}</td>
+            {% if outliers %}<td>{% if r.outlier_names %}<details><summary>{{ num('stat|' ~ r.key ~ '|outliers', r.outliers, 0) }}</summary>{{ r.outlier_names | join(', ') }}</details>{% else %}{{ num('stat|' ~ r.key ~ '|outliers', r.outliers, 0) }}{% endif %}</td>{% endif %}
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endmacro %}
+{% macro fig(src, alt) %}
+<figure class="fig">
+    <img src="{{ src }}" alt="{{ alt }}">
+    <figcaption>{{ caller() }}</figcaption>
+</figure>
+{% endmacro %}
+{% set status_pill = {'included': 'ok', 'excluded': 'warn', 'failed': 'fail', 'missing': 'fail'} %}
+{% set status_name = {'included': 'Included', 'excluded': 'Excluded', 'failed': 'Failed', 'missing': 'No raw data'} %}
+<html lang="en">
 <head>
-    <title>{{ title }}</title>
-    <style>
-        body {
-            padding-top: 35px;
-        }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+{% include 'report_style.css' %}
 
-        /* Styles for the navbar */
-        .navbar {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            background-color: #333;
-            height: 50px;
-            display: flex;
-            justify-content: flex-start;
-            align-items: center;
-            z-index: 999;
-        }
+{% include 'report_tables.css' %}
 
-        .navbar-nav {
-            list-style-type: none;
-            display: flex;
-            margin: 0;
-            padding: 0;
-        }
+    /* ---------- Population report only ---------- */
+    #compare { padding: 0 22px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    #compare label { display: block; margin-bottom: 4px; font-size: 12px; color: #8fa3b8; }
+    #compare select {
+        width: 100%;
+        padding: 6px 8px;
+        font: inherit;
+        font-size: 13px;
+        color: #fff;
+        background: #2a3947;
+        border: 1px solid #40536a;
+        border-radius: 4px;
+    }
+    #compare select:focus-visible { outline: 2px solid #6fa8dc; outline-offset: 1px; }
+    #compare-banner {
+        margin-bottom: 20px;
+        padding: 10px 16px;
+        font-size: 13px;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+    }
+    #compare-banner a { color: var(--accent); }
+    .delta { font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--accent); cursor: help; }
+    .delta.good { color: var(--ok); }
+    .delta.bad { color: #a3291b; }
+    td .delta { display: block; }
+    summary .delta { display: inline; margin-left: 6px; }
+    .metric .value .delta { font-size: 13px; margin: 0 8px; }
+    .status-delta { margin-top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 
-        .navbar-nav li {
-        position: relative;
-        }
+    #Regions figure.fig > img { max-height: none; }
 
-        .navbar-nav ul.dropdown {
-            position: absolute;
-            top: 30px;
-            display: none;
-            background-color: #fff;
-            padding: 0px;
-            box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
-            list-style-type: none;
-            width: 100%;
-        }
-
-        .navbar-nav li:hover ul.dropdown {
-            display: block;
-        }
-
-        .navbar-nav ul.dropdown li {
-            margin: 10px 0;
-        }
-
-        .navbar-nav ul.dropdown li a {
-            color: #000;
-            text-decoration: none;
-        }
-
-        .navbar-nav ul.dropdown li:hover a {
-            background-color: #f1f1f1;
-        }
-
-        .nav-item {
-            margin-right: 10px;
-        }
-
-        .nav-item a {
-            color: #ffffff;
-            text-decoration: none;
-            padding: 10px;
-        }
-
-        .nav-item a:hover {
-            background-color: #555;
-        }        
-    </style>
-    </head>
+    .session-table { max-height: 620px; overflow: auto; border-top: 1px solid var(--rule); }
+    .session-table thead th { position: sticky; top: 0; background: var(--panel); box-shadow: 0 1px 0 var(--rule); }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .filters input, .filters button {
+        font: inherit;
+        font-size: 13px;
+        padding: 5px 12px;
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        background: var(--panel);
+        color: var(--ink);
+    }
+    .filters button { cursor: pointer; }
+    .filters button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .filters :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    @media print {
+        .filters { display: none; }
+        .session-table { max-height: none; }
+    }
+</style>
+</head>
 <body>
-    <nav class="navbar">
-        <ul class="navbar-nav">
-            <li class="nav-item"><a href="#">Summary</a></li>
-            <li class="nav-item">
-                <a href="#T1">T1 stats</a>
-                <!-- <ul class="dropdown">
-                    <li><a href="#T1w_masks">T1w Masks</a></li>
-                    <li><a href="#T1w_to_VFA">T1w->VFA</a></li>
-                    <li><a href="#VFA_Z-norm">VFA Z</a></li>
-                    <li><a href="#T1_map">T1 Map</a></li>
-                    <li><a href="#MCFLIRT">MCFLIRT</a></li>
-                    <li><a href="#AIF">AIF</a></li>
-                    <li><a href="#T1w_dyn">T1w->dyn</a></li>
-                </ul> -->
-            </li>
-            
-            <li class="nav-item">
-                <a href="#AIF">AIF stats</a>
-            </li>
 
-            <li class="nav-item">
-                <a href="#Ktrans">Ktrans stats</a>
-            </li>
-
-            <li class="nav-item">
-                <a href="#MNI">MNI Ktrans</a>
-                <ul class="dropdown">
-                    <li><a href="#PHG">PHG</a></li>
-                    <li><a href="#Hippo">Hippo</a></li>
-                    <li><a href="#Putamen">Putamen</a></li>
-                    <li><a href="#Pallidum">Pallidum</a></li>
-                    <li><a href="#Thalamus">Thalamus</a></li>
-                    <li><a href="#Caudate">Caudate</a></li>
-                    <li><a href="#Amygdala">Amygdala</a></li>
-                    <li><a href="#Entorhinal">Entorhinal</a></li>
-                    <li><a href="#Fusiform">Fusiform Gyrus</a></li>
-                    <li><a href="#Insula_wm">Insula</a></li>
-                    <li><a href="#Sup_temp_c">Sup-Temp-ctx</a></li>
-                </ul>
-            </li>
-            <li class="nav-item">
-                <a href="#Flagged">Flagged Cases</a>
-            </li>
-        </ul>
-    </nav>
-    <!-- <p></p> -->
-    <h1 id="Summary">Population Summary</h1>
-    <ul>
-        <li>Subjects: {{ Subjects }}</li>
-        <!-- <li>Cases: {{ Cases }}</li> -->
-        <li>
-            Successful Cases:
-            {% for link, case in Combo %}
-                <a href="../{{ link }}">{{ case }}</a>{% if not loop.last %}, {% endif %}
-            {% endfor %}
-        </li>
-        <li>
-            Failed Cases:
-            {% for link, case in Failed_combo %}
-                <a href="{{ link }}">{{ case }}</a>{% if not loop.last %}, {% endif %}
-            {% endfor %}
-        </li>
-        
-        <li>Successes: {{ Successes }}</li>
-        <li>Excludes: {{ Excludes }}</li>
-        <!-- <li>{{ Timepoint }}</li> -->
-        <li>Date: {{ Date }}</li>
-        <li>Commit: {{ Commit }}</li>
-        <li>ROCKETSHIP Commit: {{ ROCKETSHIP_commit }}</li>
-        <li>Manufacturer: {{ Manufacturers }}</li>
-        <li>Model: {{ Machines }}</li>
-        <li>Field Strength: {{ Field_strengths }}</li>
-        <li>Institute: {{ Institutions }}</li>
-    </ul>
-    <h2 id="ROCKETSHIP">ROCKETSHIP Script Preferences (defaults overridden by JSONs)</h2>
-    <ul>
-        <li>Default TR: {{ pref_tr }}</li>
-        <li>Default FA: {{ pref_fa }}</li>
-        <li>Default Hematocrit: {{ pref_hematocrit }}</li>
-        <li>SNR Threshold: {{ pref_SNR }}</li>
-        <li>Relaxivity: {{ pref_relaxivity }}</li>
-        <li>Default T1 blood: {{ pref_t1blood }}</li>
-        <li>Starting repetition: {{ pref_start_t }}</li>
-        <li>Ending repetition: {{ pref_end_t }}</li>
-        <li>Time Resolution: {{ pref_timeres }}</li>
-        <li>Model: {{ pref_model }}</li>
-
-    </ul>
-    <h2 id="T1">T1 stats</h2>
-    <ul>
-        <li>White matter mean: {{ T1_wm_mean }}</li>
-        <li>White matter median: {{ T1_wm_median }}</li>
-        <li>White matter stdev: {{ T1_wm_std }}</li>
-        <li>White matter 5th%: {{ T1_wm_5th_percentile }}</li>
-        <li>White matter 95th% {{ T1_wm_95th_percentile }} </li>
-        <br>
-        <li>Gray matter mean: {{ T1_gm_mean }}</li>
-        <li>Gray matter median: {{ T1_gm_median }}</li>
-        <li>Gray matter stdev: {{ T1_gm_std }}</li>
-        <li>Gray matter 5th%: {{ T1_gm_5th_percentile }}</li>
-        <li>Gray matter 95th% {{ T1_gm_95th_percentile }} </li>
-    </ul>
-    <h2 id="AIF">AIF stats</h2>
-    <ul>
-        <li>AIFitness mean: {{ AIFitness_mean }}</li>
-        <li>AIFitness median: {{ AIFitness_median }}</li>
-        <li>AIFitness stdev: {{ AIFitness_std }}</li>
-        <li>AIFitness 5th%: {{ AIFitness_5th_percentile }}</li>
-        <br>
-        <li>mmol mean: {{ aif_mmol_mean }}</li>
-        <li>mmol median: {{ aif_mmol_median }}</li>
-        <li>mmol stdev: {{ aif_mmol_std }}</li>
-        <li>mmol 5th%: {{ aif_mmol_5th_percentile }}</li>
-        <li>mmol 95th% {{ aif_mmol_95th_percentile }}</li>
-    </ul>
-    <div class="image-container">
-        <img src="{{ AIFitness_histogram }}" alt="missing AIFitness histogram"/>
-        <img src="{{ aif_mmol_histogram }}" alt="missing aif mmol histogram"/>
+<nav class="sidebar" aria-label="Report sections">
+    <div class="brand">
+        <div class="tool">DCEPrep population report</div>
+        <div class="case">{{ 'Excluded sessions' if excluded else 'Included sessions' }}</div>
+        {% if comparison %}<div>{{ comparison }}</div>{% endif %}
     </div>
-    <img src="{{ aif_curves }}" alt="missing aif curves" width="50%"/>
-    <li>T1 blood mean median: {{ T1_blood_mean }}</li>
-    <li>T1 blood median median: {{ T1_blood_median }}</li>
-    <li>T1 blood stdev median: {{ T1_blood_std }}</li>
-    <li>T1 blood 5th%: {{ T1_blood_5th_percentile }}</li>
-    <li>T1 blood 95th% {{ T1_blood_95th_percentile }} </li>
-    <img src="{{ T1_blood_histogram }}" alt="missing T1_blood histogram"/>
-    <h2 id="Ktrans">Ktrans stats (10^-3/min, >10^-5)</h2>
-    <ul>
-        <li>White matter mean median Ktrans: {{ Ktrans_wm_mean }}</li>
-        <li>White matter median median Ktrans: {{ Ktrans_wm_median }}</li>
-        <li>White matter stdev median Ktrans: {{ Ktrans_wm_std }}</li>
-        <li>Gray matter mean median Ktrans: {{ Ktrans_gm_mean }}</li>
-        <li>Gray matter median median Ktrans: {{ Ktrans_gm_median }}</li>
-        <li>Gray matter stdev median Ktrans: {{ Ktrans_gm_std }}</li>
-    </ul>
-    <h2>Ktrans Histogram</h2>
-    <ul>
-        <li>wm outliers (> 5): {{ ktrans_wm_outliers }}</li>
-        <li>gm outliers (> 5): {{ ktrans_gm_outliers }}</li>
-    </ul>
-    <div class="image-container">
-        <img src="{{ wm_histogram }}" alt="missing white matter histogram"/>
-        <img src="{{ gm_histogram }}" alt="missing gray matter histogram"/>
+    <div id="compare" data-self="{{ data_file }}" data-group="{{ group }}" data-root="{{ reports_root }}" data-status-names="{{ status_name | tojson | forceescape }}">
+        <label for="compare-select">Compare with</label>
+        <select id="compare-select"><option value="">Nothing</option></select>
     </div>
-    <h2 id="MNI">recon-all Ktrans (10^-3/min, >10^-5)</h2>
-    <h3 id="PHG">Parahippocampal Gyrus</h3>
-    <ul>
-        <li>Whole PHG mean median: {{ whole_phg_Ktrans_mean }}</li>
-        <li>Whole PHG median median: {{ whole_phg_Ktrans_median }}</li>
-        <li>Whole PHG stdev median: {{ whole_phg_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_phg_outliers }}</li>
-        <img src="{{ Ktrans_whole_phg_histogram }}" alt="missing whole PHG histogram"/>
-    </ul>
-    <h3 id="Hippo">Hippocampus</h3>
-    <ul>
-        <li>Whole hippocampus mean median: {{ whole_hippo_Ktrans_mean }}</li>
-        <li>Whole hippocampus median median: {{ whole_hippo_Ktrans_median }}</li>
-        <li>Whole hippocampus stdev median: {{ whole_hippo_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_hippo_outliers }}</li>
-        <img src="{{ Ktrans_whole_hippo_histogram }}" alt="missing whole hippocampus histogram"/>
-    </ul>
-    <h3 id="Putamen">Putamen</h3>
-    <ul>
-        <li>Whole putamen mean median: {{ whole_putamen_Ktrans_mean }}</li>
-        <li>Whole putamen median median: {{ whole_putamen_Ktrans_median }}</li>
-        <li>Whole putamen stdev median: {{ whole_putamen_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_putamen_outliers }}</li>
-        <img src="{{ Ktrans_whole_putamen_histogram }}" alt="missing whole putamen histogram"/>
-    </ul>
-    <h3 id="Pallidum">Pallidum</h3>
-    <ul>
-        <li>Whole pallidum mean median: {{ whole_pallidum_Ktrans_mean }}</li>
-        <li>Whole pallidum median median: {{ whole_pallidum_Ktrans_median }}</li>
-        <li>Whole pallidum stdev median: {{ whole_pallidum_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_pallidum_outliers }}</li>
-        <img src="{{ Ktrans_whole_pallidum_histogram }}" alt="missing whole pallidum histogram"/>
-    </ul>
-    <h3 id="Thalamus">Thalamus</h3>
-    <ul>
-        <li>Whole thalamus mean median: {{ whole_thalamus_Ktrans_mean }}</li>
-        <li>Whole thalamus median median: {{ whole_thalamus_Ktrans_median }}</li>
-        <li>Whole thalamus stdev median: {{ whole_thalamus_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_thalamus_outliers }}</li>
-        <img src="{{ Ktrans_whole_thalamus_histogram }}" alt="missing whole thalamus histogram"/>
-    </ul>
-    <h3 id="Caudate">Caudate</h3>
-    <ul>
-        <li>Whole caudate mean median: {{ whole_caudate_Ktrans_mean }}</li>
-        <li>Whole caudate median median: {{ whole_caudate_Ktrans_median }}</li>
-        <li>Whole caudate stdev median: {{ whole_caudate_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_caudate_outliers }}</li>
-        <img src="{{ Ktrans_whole_caudate_histogram }}" alt="missing whole caudate histogram"/>
-    </ul>
-    <h3 id="Amygdala">Amygdala</h3>
-    <ul>
-        <li>Whole amygdala mean median: {{ whole_amygdala_Ktrans_mean }}</li>
-        <li>Whole amygdala median median: {{ whole_amygdala_Ktrans_median }}</li>
-        <li>Whole amygdala stdev median: {{ whole_amygdala_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_amygdala_outliers }}</li>
-        <img src="{{ Ktrans_whole_amygdala_histogram }}" alt="missing whole amygdala histogram"/>
-    </ul>
+    <a href="#Summary">Summary</a>
+    <a href="#Sessions">Sessions</a>
 
-    <h3 id="Entorhinal">Entorhinal Cortex</h3>
-    <ul>
-        <li>Whole entorhinal cortex mean median: {{ whole_entorhinal_cortex_Ktrans_mean }}</li>
-        <li>Whole entorhinal cortex median median: {{ whole_entorhinal_cortex_Ktrans_median }}</li>
-        <li>Whole entorhinal cortex stdev median: {{ whole_entorhinal_cortex_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_entorhinal_cortex_outliers }}</li>
-        <img src="{{ Ktrans_whole_entorhinal_cortex_histogram }}" alt="missing whole entorhinal cortex histogram"/>
-    </ul>
-    
-    <h3 id="Fusiform">Fusiform Gyrus</h3>
-    <h4 id="Fusiform_c">Fusiform Gyrus Cortex</h3>
-    <ul>
-        <li>Whole fusiform gyrus cortex mean median: {{ whole_fusiform_gyrus_cortex_Ktrans_mean }}</li>
-        <li>Whole fusiform gyrus cortex median median: {{ whole_fusiform_gyrus_cortex_Ktrans_median }}</li>
-        <li>Whole fusiform gyrus cortex stdev median: {{ whole_fusiform_gyrus_cortex_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_fusiform_gyrus_cortex_outliers }}</li>
-        <img src="{{ Ktrans_whole_fusiform_gyrus_cortex_histogram }}" alt="missing whole fusiform gyrus cortex histogram"/>
-    </ul>
+    <div class="group">Acquisition</div>
+    <a href="#Scanners">Scanners</a>
+    <a href="#ROCKETSHIP">ROCKETSHIP defaults</a>
 
-    <h4 id="Fusiform_wm">Fusiform Gyrus White Matter</h3>
-    <ul>
-        <li>Whole fusiform gyrus white matter mean median: {{ whole_fusiform_gyrus_WM_Ktrans_mean }}</li>
-        <li>Whole fusiform gyrus white matter median median: {{ whole_fusiform_gyrus_WM_Ktrans_median }}</li>
-        <li>Whole fusiform gyrus white matter stdev median: {{ whole_fusiform_gyrus_WM_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_fusiform_gyrus_WM_outliers }}</li>
-        <img src="{{ Ktrans_whole_fusiform_gyrus_WM_histogram }}" alt="missing whole fusiform gyrus white matter histogram"/>
-    </ul>
+    {% if group_size %}
+    <div class="group">Cohort statistics</div>
+    <a href="#T1">T1</a>
+    <a href="#AIF">Arterial input function</a>
+    <a href="#Ktrans">Tissue K<sup>trans</sup></a>
+    <a href="#Regions">Regional K<sup>trans</sup></a>
+    {% endif %}
 
-    <h3 id="Insula_wm">Insula White Matter</h3>
-    <ul>
-        <li>Whole insula white matter mean median: {{ whole_insula_WM_Ktrans_mean }}</li>
-        <li>Whole insula white matter median median: {{ whole_insula_WM_Ktrans_median }}</li>
-        <li>Whole insula white matter stdev median: {{ whole_insula_WM_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_insula_WM_outliers }}</li>
-        <img src="{{ Ktrans_whole_insula_WM_histogram }}" alt="missing whole insula white matter histogram"/>
-    </ul>
+    <div class="group">Other report</div>
+    <a href="{{ other_page }}">{{ 'Included sessions' if excluded else 'Excluded sessions' }}</a>
+</nav>
 
-    <h3 id="Sup_temp_c">Superior Temporal Cortex</h3>
-    <ul>
-        <li>Whole superior temporal cortex mean median: {{ whole_superior_temporal_cortex_Ktrans_mean }}</li>
-        <li>Whole superior temporal cortex median median: {{ whole_superior_temporal_cortex_Ktrans_median }}</li>
-        <li>Whole superior temporal cortex stdev median: {{ whole_superior_temporal_cortex_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_superior_temporal_cortex_outliers }}</li>
-        <img src="{{ Ktrans_whole_superior_temporal_cortex_histogram }}" alt="missing whole superior temporal cortex histogram"/>
-    </ul>
-    <h3 id="Post_cing_c">Posterior Cingulate Cortex</h3>
-    <ul>
-        <li>Whole posterior cingulate cortex mean median: {{ whole_posterior_cingulate_cortex_Ktrans_mean }}</li>
-        <li>Whole posterior cingulate cortex median median: {{ whole_posterior_cingulate_cortex_Ktrans_median }}</li>
-        <li>Whole posterior cingulate cortex stdev median: {{ whole_posterior_cingulate_cortex_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_posterior_cingulate_cortex_outliers }}</li>
-        <img src="{{ Ktrans_whole_posterior_cingulate_cortex_histogram }}" alt="missing whole posterior cingulate cortex histogram"/>
-    </ul>
-    <h3 id="Med_temp_c">Medial Temporal Cortex</h3>
-    <ul>
-        <li>Whole medial temporal cortex mean median: {{ whole_medial_temporal_cortex_Ktrans_mean }}</li>
-        <li>Whole medial temporal cortex median median: {{ whole_medial_temporal_cortex_Ktrans_median }}</li>
-        <li>Whole medial temporal cortex stdev median: {{ whole_medial_temporal_cortex_Ktrans_std }}</li>
-        <li>outliers (> 5): {{ whole_medial_temporal_cortex_outliers }}</li>
-        <img src="{{ Ktrans_whole_medial_temporal_cortex_histogram }}" alt="missing whole medial temporal cortex histogram"/>
-    </ul>
-    <h2 id="Flagged">Flagged Cases (motion > {{ Motion_threshold }}mm, AIFitness < {{ AIFitness_threshold }})</h4>
-    <li>
-        {% for link, case in Flagged_combo %}
-            {% if "dceprep-" in link %}
-            <a href="../../dceprep{{ link }}">{{ case }}</a>{% if not loop.last %}, {% endif %}
-            {% else %}
-            <a href="../dceprep{{ link }}">{{ case }}</a>{% if not loop.last %}, {% endif %}
+<main>
+    <header class="report-head">
+        <div>
+            <div class="eyebrow">DCE-MRI population report</div>
+            <h1>{{ 'Excluded sessions' if excluded else 'Population summary' }}{% if comparison %} <span style="color: var(--faint); font-weight: 400;">/ {{ comparison }}</span>{% endif %}</h1>
+        </div>
+        <div class="generated">
+            Generated {{ date }}<br>
+            {% for name, commit in commits.items() %}{{ name }} <span style="font-family: var(--mono);" title="{{ commit }}">{{ commit[:7] }}</span>{% if not loop.last %} · {% endif %}{% endfor %}
+        </div>
+    </header>
+
+    <div id="compare-banner" role="status" hidden></div>
+
+    <section class="block" id="Summary">
+        <h2>Summary</h2>
+        {% if excluded %}
+        <p class="lede">Statistics on this page cover only the {{ group_size }} excluded sessions: motion above {{ motion_threshold }} mm, AIFitness below {{ aifitness_threshold }} or unavailable, or excluded by hand in the study workbook.</p>
+        {% else %}
+        <p class="lede">{{ total }} sessions from {{ subject_count }} subjects. Statistics on this page cover only the {{ group_size }} included sessions; excluded ones are in the <a href="{{ other_page }}">excluded sessions report</a>.</p>
+        {% endif %}
+        <div class="metrics">
+            {% for name, note in [('included', 'passed QC'), ('excluded', 'motion, AIFitness or by hand'), ('failed', 'processing incomplete'), ('missing', 'required files absent')] %}
+            <div class="metric{% if name in ['failed', 'missing'] and shares[name].n %} flag{% endif %}">
+                <div class="label">{{ status_name[name] }}</div>
+                <div class="value">{{ num('count|' ~ name, shares[name].n, 0, 'up' if name == 'included' else 'down') }}<span class="unit">{{ shares[name].percent }}</span></div>
+                <div class="sub">{{ note }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="metrics" style="margin-bottom: 0;">
+            {% for r in headline %}
+            <div class="metric">
+                <div class="label">{{ r.label }}{% if not loop.last %} K<sup>trans</sup>{% endif %}, cohort median</div>
+                {% if r.n %}
+                <div class="value">{{ num('stat|' ~ r.key ~ '|median', r.median, r.digits, r.better) }}<span class="unit">{% if not loop.last %}{{ ktrans_unit }}{% endif %}</span></div>
+                <div class="sub">SD {{ '%.*f' | format(r.digits, r.sd) }}, n = {{ r.n }}</div>
+                {% else %}
+                <div class="value na">not available</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="block" id="Sessions">
+        <h2>Sessions</h2>
+        <p class="lede">Tissue values are session medians. A session name opens its case report; a flag opens the section to review.</p>
+        <div class="filters">
+            <input type="search" id="session-search" placeholder="Find a session" aria-label="Find a session">
+            {% if not excluded %}
+            <button type="button" data-status="" aria-pressed="true">All {{ total }}</button>
+            {% for name in status_name if shares[name].n %}
+            <button type="button" data-status="{{ name }}" aria-pressed="false">{{ status_name[name] }} {{ shares[name].n }}</button>
+            {% endfor %}
             {% endif %}
-        {% endfor %}
-    </li>
+        </div>
+        <div class="session-table">
+        <table class="data">
+            <thead>
+                <tr>
+                    <th>Session</th><th>Status</th>
+                    <th class="num">WM K<sup>trans</sup><br><span class="unit">{{ ktrans_unit }}</span></th>
+                    <th class="num">GM K<sup>trans</sup><br><span class="unit">{{ ktrans_unit }}</span></th>
+                    <th class="num">WM T1<br><span class="unit">ms</span></th>
+                    <th class="num">GM T1<br><span class="unit">ms</span></th>
+                    <th class="num">AIFitness</th>
+                    <th class="num">Motion<br><span class="unit">mm</span></th>
+                    <th>To review</th>
+                </tr>
+            </thead>
+            <tbody id="session-rows">
+            {% for s in sessions %}
+                <tr data-status="{{ s.status }}" data-entry="{{ s.entry }}" data-name="{{ s.entry }} {{ s.name }}">
+                    <td style="white-space: nowrap;"><a href="{{ s.link }}">{{ s.name }}</a></td>
+                    <td><span class="pill {{ status_pill[s.status] }}" style="white-space: nowrap;">{{ status_name[s.status] }}</span></td>
+                    {% for v in s.numbers %}
+                    <td class="num">{{ num('session|' ~ s.entry ~ '|' ~ v.key, v.value, v.digits, v.better) }}</td>
+                    {% endfor %}
+                    <td>{% for flag in s.flags %}<a href="{{ flag.link }}">{{ flag.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{{ s.reason }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="9">No sessions.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </section>
+
+    <div class="part-title">Acquisition</div>
+
+    <section class="block" id="Scanners">
+        <h2>Scanners</h2>
+        <p class="lede">Number of {{ 'excluded' if excluded else 'included' }} sessions per scanner, from the DICOM headers.</p>
+        <table class="kv" style="max-width: 760px;">
+            {{ kv(scanners) }}
+        </table>
+    </section>
+
+    <section class="block" id="ROCKETSHIP">
+        <h2>ROCKETSHIP defaults</h2>
+        <p class="lede">From script_preferences.txt. Each session's JSON sidecars override these; the case reports show the values used.</p>
+        <table class="kv" style="max-width: 420px;">
+            {{ kv(preferences) }}
+        </table>
+    </section>
+
+    {% if group_size %}
+    <div class="part-title">Cohort statistics</div>
+
+    <section class="block" id="T1">
+        <h2>T1</h2>
+        <p class="lede">Statistics over session medians.</p>
+        {{ stats(t1_rows) }}
+        <div class="fig-row" style="max-width: 520px;">
+            {% call fig(figures.t1_blood, 'Blood T1 histogram') %}Blood T1.{% endcall %}
+        </div>
+    </section>
+
+    <section class="block" id="AIF">
+        <h2>Arterial input function</h2>
+        <p class="lede">Washout concentration is the mean of the last third of the AIF.</p>
+        {{ stats(aif_rows) }}
+        <div class="fig-row">
+            {% call fig(figures.aifitness, 'AIFitness histogram') %}AIFitness. Sessions below {{ aifitness_threshold }} are excluded.{% endcall %}
+            {% call fig(figures.aif_mmol, 'AIF washout concentration histogram') %}AIF washout concentration.{% endcall %}
+        </div>
+        {% call fig(figures.aif_curves, 'AIF curves') %}AIF signal of each session, with the mean and one standard deviation either side.{% endcall %}
+    </section>
+
+    <section class="block" id="Ktrans">
+        <h2>Tissue K<sup>trans</sup></h2>
+        <p class="lede">Statistics over session medians, in {{ ktrans_unit }}, using voxels above {{ ktrans_min_threshold }}.</p>
+        {{ stats(ktrans_rows, outliers=true) }}
+        <div class="fig-row">
+            {% call fig(figures.ktrans_wm, 'White matter K-trans histogram') %}White matter.{% endcall %}
+            {% call fig(figures.ktrans_gm, 'Gray matter K-trans histogram') %}Gray matter.{% endcall %}
+        </div>
+    </section>
+
+    <section class="block" id="Regions">
+        <h2>Regional K<sup>trans</sup></h2>
+        <p class="lede">FreeSurfer regions, both hemispheres together. Statistics over session medians, in {{ ktrans_unit }}, using voxels above {{ ktrans_min_threshold }}.</p>
+        {{ stats(region_rows, outliers=true) }}
+        {% call fig(figures.region_overview, 'K-trans by region') %}One dot per session; the bar is the cohort median. Counts on the right are sessions above {{ outlier_threshold }}.{% endcall %}
+        <h3>Distribution in each region</h3>
+        {% call fig(figures.region_histograms, 'K-trans histogram for each region') %}All panels share the same axes.{% endcall %}
+    </section>
+    {% endif %}
+
+    <footer>
+        {{ title }}{% for name, commit in commits.items() %} · {{ name }} {{ commit }}{% endfor %}
+    </footer>
+</main>
+
+<script src="{{ reports_root }}/{{ index_name }}"></script>
+<script>
+{% include 'report_script.js' %}
+
+{% include 'population_compare.js' %}
+
+    // Filter the session table by status and name
+    (function () {
+        var search = document.getElementById('session-search');
+        var buttons = document.querySelectorAll('.filters button');
+        var status = '';
+        function apply() {
+            var text = search.value.trim().toLowerCase();
+            document.querySelectorAll('#session-rows tr[data-status]').forEach(function (row) {
+                row.hidden = (status && row.dataset.status !== status) || !row.dataset.name.toLowerCase().includes(text);
+            });
+        }
+        search.addEventListener('input', apply);
+        buttons.forEach(function (button) {
+            button.addEventListener('click', function () {
+                status = button.dataset.status;
+                buttons.forEach(function (b) { b.setAttribute('aria-pressed', b === button); });
+                apply();
+            });
+        });
+    })();
+</script>
 </body>
 </html>

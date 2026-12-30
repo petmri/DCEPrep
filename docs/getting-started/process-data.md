@@ -88,7 +88,7 @@ derivatives/
             └── sub-01_ses-01_space-DCEref_T1map.nii
 ```
 
-A `population_report.html` is generated at the top of the derivatives tree once all cases finish.
+A `population_report*.html` is generated in `reports/[comparison_name]/` in the derivatives tree once all cases finish.
 
 ---
 

@@ -1,0 +1,20 @@
+    /* ---------- Data tables (population and comparison reports) ---------- */
+    .pill.fail { background: #fbe9e7; color: #a3291b; }
+    .table-scroll { overflow-x: auto; }
+    table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.data th, table.data td {
+        padding: 7px 12px 7px 0;
+        border-bottom: 1px solid var(--rule);
+        text-align: left;
+        vertical-align: top;
+        font-variant-numeric: tabular-nums;
+    }
+    table.data thead th { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+    table.data tbody th { font-weight: 500; }
+    table.data .num { text-align: right; padding-right: 20px; }
+    table.data .unit { color: var(--faint); font-weight: 400; }
+    table.data a, p.lede a { color: var(--accent); }
+    table.data tbody tr:hover { background: #fbfcfd; }
+    table.data summary { cursor: pointer; color: var(--warn); font-weight: 600; }
+    table.data details { max-width: 340px; overflow-wrap: anywhere; }
+    table.data + figure.fig, .table-scroll + figure.fig, .table-scroll + .fig-row { margin-top: 22px; }

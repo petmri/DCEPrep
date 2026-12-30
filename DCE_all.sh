@@ -16,6 +16,8 @@ PURGE_INTERMEDIATES=0
 GIGA_PURGE=0
 TARGET_FLAG=0
 SCRIPT_LOOP_DIR=dceprep/sub-*/ses-*
+# Run in derivatives/ that a new comparison session copies its preprocessed files from
+COMPARISON_SOURCE=${COMPARISON_SOURCE:-dceprep}
 USE_PYTHON=0
 DETERMINISTIC=0
 # Seed for the MNI registration under -D; any nonzero integer
@@ -184,22 +186,20 @@ function show_progress {
     	echo -ne "Estimated remaining time: $(($remaining_time / 60))m $(($remaining_time % 60))s                     \r"
 	fi
 }
-# if [ $COMPARISON_MODE -eq 1 ] && [ -d dceprep-$OUTPUT_DIR ] && [ $TARGET_FLAG -eq 0 ];
-# 	then
-# 	SCRIPT_LOOP_DIR=dceprep-$OUTPUT_DIR/sub-*/ses-*
-# elif [ $COMPARISON_MODE -eq 1 ] && [ -d dceprep-$OUTPUT_DIR ] && [ $TARGET_FLAG -eq 0 ];
-# 	then
-# 	SCRIPT_LOOP_DIR=dceprep/sub-*/ses-*
-# fi
-# if [ -z "$(ls -A $SCRIPT_LOOP_DIR 2>/dev/null)" ]; then
-# 		SCRIPT_LOOP_DIR=dceprep-multihance_fix/sub-*/ses-*
-# fi
+# A pattern that matches nothing stays as it is, so leave out names that still contain "*"
+sessions=()
 for der_dir in $SCRIPT_LOOP_DIR; do
-	((total++))
+	[[ "$der_dir" == *"*"* ]] || sessions+=("$der_dir")
 done
+total=${#sessions[@]}
+if [ $total -eq 0 ]
+	then
+	echo "ERROR: No sessions found in $DERIV_DIR/$SCRIPT_LOOP_DIR. Run preprocess_all.sh first, with the same -C name if you use one." | tee -a $LOG_FILE >&2
+	exit 1
+fi
 runtime=70
 start_time=$(date +%s)
-for der_dir in $SCRIPT_LOOP_DIR; do
+for der_dir in "${sessions[@]}"; do
 	release_session_lock
 	dir=$der_dir
 	date >> $LOG_FILE
@@ -216,7 +216,14 @@ for der_dir in $SCRIPT_LOOP_DIR; do
 		echo "Comparison mode enabled. Processing in $OUTPUT_DIR..." >> $LOG_FILE
 		SUBJECT_TP_PATH=$DERIV_DIR/dceprep-"$OUTPUT_DIR"/$SUBJECT/$SESSION
 		new_comparison_dir=0
+		SOURCE_TP_PATH=$DERIV_DIR/$COMPARISON_SOURCE/$SUBJECT/$SESSION
 		[ ! -d "$SUBJECT_TP_PATH" ] && new_comparison_dir=1
+		if [ $new_comparison_dir -eq 1 ] && [ ! -d "$SOURCE_TP_PATH" ]
+			then
+			echo "ERROR: $der_dir does not exist, and there is no $SOURCE_TP_PATH to copy preprocessed files from. Skipping..." | tee -a $LOG_FILE >&2
+			fail=1
+			continue
+		fi
 		mkdir -p "$SUBJECT_TP_PATH/dce" "$SUBJECT_TP_PATH/anat"
 	else
 		SUBJECT_TP_PATH=$DERIV_DIR/$der_dir
@@ -241,17 +248,17 @@ for der_dir in $SCRIPT_LOOP_DIR; do
 		then
 		if [ $new_comparison_dir -eq 1 ]
 			then
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/dce/*bfcz* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/dce
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/dce/*desc-AIF*_T1map* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/dce
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/dce/*hmc* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/dce
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/dce/*.txt $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/dce
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/anat/*_T1map* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/anat
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/anat/*mask* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/anat
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/anat/*.mat $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/anat
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/anat/*wmparc* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/anat
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/anat/*DCEref_VFA* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/anat
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/anat/*DCEref_T1w* $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/anat
-			cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/figures $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/figures
+			cp -r $SOURCE_TP_PATH/dce/*bfcz* $SUBJECT_TP_PATH/dce
+			cp -r $SOURCE_TP_PATH/dce/*desc-AIF*_T1map* $SUBJECT_TP_PATH/dce
+			cp -r $SOURCE_TP_PATH/dce/*hmc* $SUBJECT_TP_PATH/dce
+			cp -r $SOURCE_TP_PATH/dce/*.txt $SUBJECT_TP_PATH/dce
+			cp -r $SOURCE_TP_PATH/anat/*_T1map* $SUBJECT_TP_PATH/anat
+			cp -r $SOURCE_TP_PATH/anat/*mask* $SUBJECT_TP_PATH/anat
+			cp -r $SOURCE_TP_PATH/anat/*.mat $SUBJECT_TP_PATH/anat
+			cp -r $SOURCE_TP_PATH/anat/*wmparc* $SUBJECT_TP_PATH/anat
+			cp -r $SOURCE_TP_PATH/anat/*DCEref_VFA* $SUBJECT_TP_PATH/anat
+			cp -r $SOURCE_TP_PATH/anat/*DCEref_T1w* $SUBJECT_TP_PATH/anat
+			cp -r $SOURCE_TP_PATH/figures $SUBJECT_TP_PATH/figures
 		fi
 		if [ ! -f dce/${PREFIX}_desc-hmc_DCEref.nii.gz ]
 			then
@@ -259,9 +266,9 @@ for der_dir in $SCRIPT_LOOP_DIR; do
 			fslmerge -n 1 dce/${PREFIX}_desc-hmc_DCEref.nii.gz dce/${PREFIX}_desc-bfcz_DCE.nii.gz
 		fi
 	fi
-	if [ ! -f anat/${PREFIX}_label-brain_T1w.nii.gz ]
+	if [ $COMPARISON_MODE -eq 1 ] && [ ! -f anat/${PREFIX}_label-brain_T1w.nii.gz ]
 		then
-		cp -r $DERIV_DIR/dceprep-multihance_fix/$SUBJECT/$SESSION/anat/${PREFIX}_label-brain_T1w.nii.gz $DERIV_DIR/dceprep-$OUTPUT_DIR/$SUBJECT/$SESSION/anat
+		cp -r $SOURCE_TP_PATH/anat/${PREFIX}_label-brain_T1w.nii.gz $SUBJECT_TP_PATH/anat
 	fi
 	if [ $SKIP_IF_SUCCESS -eq 1 ]
 		then
@@ -282,7 +289,7 @@ for der_dir in $SCRIPT_LOOP_DIR; do
 	fi
 	if [ ! -f "dce/${PREFIX}_desc-bfcz_DCE.nii.gz" ] && [ ! -f "dce/${PREFIX}_desc-bfcz_DCE.nii" ]
 		then
-		echo Missing input file dce/${PREFIX}_desc-bfcz_DCE. Make sure the data has been preprocessed. Skipping $dir... >> $LOG_FILE
+		echo "ERROR: Missing input file dce/${PREFIX}_desc-bfcz_DCE. Make sure the data has been preprocessed. Skipping $dir..." | tee -a $LOG_FILE >&2
 		cd $DERIV_DIR
 		fail=1
 		continue
@@ -451,6 +458,7 @@ python3 "$SCRIPT_PATH/scripts/population_report.py" "$DERIV_DIR" "$OUTPUT_DIR" "
 echo "Completed DCE processing for $count subjects." >> $LOG_FILE
 echo $successes subjects succeeded >> $LOG_FILE
 echo $failures subjects failed >> $LOG_FILE
+echo "Sessions completed: $successes, not completed: $failures. Log: $LOG_FILE"
 
 if [ $fail -eq 1 ]
 	then

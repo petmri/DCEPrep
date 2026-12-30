@@ -87,15 +87,15 @@ Reports are rendered from Jinja2 templates (`template.html`).
 ### Step 5 — Population Report
 **Script:** `population_report.py`
 
-After all cases complete, aggregates results into a single `population_report.html`. Includes:
+After all cases complete, aggregates results into `reports/[comparison_name]/population_report*.html` for the sessions that passed QC, and a matching `population_report_exclude*.html` for those excluded for motion, low AIFitness or by hand. Includes:
 
 - Group-level Ktrans and T1 statistics
 - Outlier detection and flagging
-- Missing data tracking
-- Per-subject summary table with links to case reports
+- Missing data tracking, with the reason each session failed
+- Searchable session table with links to case reports
 - Exportable spreadsheet (`.xlsx`)
 
-Processing runs concurrently across cases using threading with file locking for safe aggregation.
+Sessions are read concurrently. The report also fills in the "Placement in population" section of each case report.
 
 ---
 
